@@ -2,9 +2,9 @@
 
 ## Summary
 - **Status:** `COMPLETED` | `COMPLETED WITH LIMITATIONS` | `PARTIALLY COMPLETED` | `BLOCKED`
-- **Objective and outcome:** <concise outcome>
-- **Changes or reviewed scope and affected components:** <files and modules changed or reviewed>
-- **Acceptance criteria and evidence:** <criterion -> evidence>
+- **Objective and outcome:** <a concise outcome>
+- **Changes or reviewed scope and affected components:** <the files and modules that you changed or reviewed>
+- **Acceptance criteria and evidence:** <each criterion -> its evidence>
 
 ## Validation
 
@@ -14,11 +14,11 @@
 | `<command>` | `<scope>` | `<exit code>` | `PASS` | `<summary>` |
 | `<command>` | `<scope>` | `<exit code>` | `FAIL` | `<summary>` |
 
-### Proposed checks and checks not run
+### Proposed checks and checks that you did not run
 | Command | Scope | Status | Reason |
 |---|---|---|---|
-| `<command>` | `<scope>` | `NOT RUN` | `<absent tool or environment>` |
-| `<command>` | `<scope>` | `NOT APPLICABLE` | `<why check does not apply>` |
+| `<command>` | `<scope>` | `NOT RUN` | `<the unavailable tool or environment>` |
+| `<command>` | `<scope>` | `NOT APPLICABLE` | `<why the check does not apply>` |
 
 ## Review findings
 - **Review type:** `Independent review` | `Self-review`
@@ -39,7 +39,7 @@
 - **Decisions without explicit guidance:** <decision and rationale>
 
 ## Blockers and risks
-- **Blockers:** <none or issues stopping in-scope work or verification>
-- **Open risks:** <out-of-scope issues, pre-existing baseline failures, or residual risks>
+- **Blockers:** <none or issues that stop work or verification in scope>
+- **Open risks:** <out-of-scope issues, earlier failures shown in the baseline, or residual risks>
 - **Raw error logs (on escalation):** <none or raw logs>
-- **Next steps:** <follow-up actions, including proposed AGENTS.md, skill, or regression-test updates for recurring blind spots>
+- **Next steps:** <follow-up actions, including proposed AGENTS.md, skill, or regression-test updates for problems that the process repeatedly misses>

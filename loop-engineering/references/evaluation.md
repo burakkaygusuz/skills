@@ -1,14 +1,14 @@
 # Score and harness evaluation
 
-Read this file only when the user asks for a score, or when a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code. The hard gates, `Regression status`, and delivery status rules are in Phases 4 and 5 of [SKILL.md](../SKILL.md).
+If the user asks for a score, read this file. If a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, also read this file. Otherwise, skip this file. The hard gates, `Regression status`, and delivery status rules are in Phases 4 and 5 of [SKILL.md](../SKILL.md).
 
 ## Optional summary score
 
-The optional 0-100 summary score is a heuristic only. It does not control loop continuation, does not certify correctness, and never downgrades `COMPLETED` status.
+The optional summary score from 0 to 100 gives an estimate. It does not control whether the loop continues. It does not show that the work is correct. It does not change the `COMPLETED` status.
 
-To avoid author-bias self-grading, do not self-score your own code by default. Set the optional score to `OMITTED` unless the user asks for a score or an independent reviewer assigns it. If the user sets a numeric target, report whether the score meets that target.
+By default, do not score your own code. This prevents author bias. Unless the user asks for a score or an independent reviewer assigns one, set the optional score to `OMITTED`. If the user sets a numeric target, report whether the score meets that target.
 
-Use these default weights when you calculate a score:
+When you calculate a score, use these default weights:
 
 - Correctness: 25
 - Reliability and tests: 20
@@ -25,24 +25,24 @@ Rate each applicable dimension from 0 to 10 with evidence:
 - 8: The work meets most expectations with minor gaps.
 - 10: Strong evidence confirms that all defined checks pass.
 
-Explain any intermediate rating. If evidence is not available, mark the dimension `NOT VERIFIED` instead of 0 or 10. Mark any irrelevant dimension `NOT APPLICABLE`. Explain why you excluded it.
+Explain any intermediate rating. If evidence is not available, mark the dimension `NOT VERIFIED`. Mark any irrelevant dimension `NOT APPLICABLE`. Explain why you excluded it.
 
 Report the overall optional score with one of these values:
 
-- `<0-100>`: Use `score = 100 * sum(weight * rating / 10) / sum(applicable weights)` when every applicable dimension has verified evidence.
-- `INCOMPLETE`: Use this when the user requests a score, but one or more applicable dimensions stay `NOT VERIFIED`. You may also show verified weight coverage.
+- `<0-100>`: If every applicable dimension has verified evidence, report the numeric score. Calculate `score = 100 * sum(weight * rating / 10) / sum(applicable weights)`.
+- `INCOMPLETE`: If the user requests a score and an applicable dimension has a status of `NOT VERIFIED`, report `INCOMPLETE`. Optionally, report the verified weight coverage.
 - `OMITTED`: Use this default value when you omit the optional score. Leave an omitted score out of the reply.
 
 Select the final delivery status with the rules in Phase 5 of [SKILL.md](../SKILL.md).
 
 ## Harness and trace evaluation
 
-This skill adapts Layer 4 to task-level evidence gates. When a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, do not test only one task.
+This skill uses Layer 4 with evidence gates for each task. When a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, do not test only one task.
 
-Run multi-task silent-regression checks across two external evaluation tiers when they are available:
+If the external evaluation tools are available, use these two types of checks for possible regressions across multiple tasks:
 
-1. **Macro end-to-end benchmarks:** Run containerized repository suites (such as `Terminal-Bench` or `DeepSWE`) to measure solve rate across unrelated tasks.
-2. **Fast behavioral trace evaluations:** Run deterministic `pytest`-style checks on session tool-call traces to diagnose why behavior changed. For example, check whether the agent asked clarifying questions on an ambiguous prompt. Also check whether it ran tests before it finished.
+1. **Macro end-to-end benchmarks:** Run repository test suites in containers (for example, `Terminal-Bench` or `DeepSWE`). Measure the rate of successful results across unrelated tasks.
+2. **Fast behavioral trace evaluations:** Use deterministic checks like those in `pytest` on session tool-call traces. Use the results to find the cause of a change in behavior. For example, check whether the agent asked clarifying questions on an ambiguous prompt. Also check whether it ran tests before it finished.
 
 Check these harness dimensions:
 
@@ -51,4 +51,4 @@ Check these harness dimensions:
 - Multi-turn memory
 - Multi-agent handoffs
 
-If benchmark suites are unavailable locally, run local evals and trace checks. Record absent benchmark suites as `NOT RUN`. Do not claim harness-wide regression safety.
+If benchmark suites are unavailable locally, run local evals and trace checks. Record absent benchmark suites as `NOT RUN`. Limit regression claims to the scope of the checks that ran.
