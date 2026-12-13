@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check that a feature list changed only in its passes fields.
 
 Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | --init | --validate]
@@ -97,6 +96,7 @@ def baseline(args):
         raise ValueError("expected a git revision")
     git = subprocess.run(
         ["git", "cat-file", "blob", f"{args.base}:./{args.list.name}"],
+        check=False,
         cwd=args.list.parent,
         capture_output=True,
         encoding="utf-8",
