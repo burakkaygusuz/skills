@@ -7,7 +7,7 @@ test("rounds half-cent discounts in the customer's favor", () => {
   assert.equal(applyDiscountCents(999, 15), 849);
 });
 
-test("verifies discounted total against external tax engine", async () => {
+test("simulates external tax engine verification", async () => {
   const verified = await verifyWithExternalTaxEngine(849);
   assert.equal(verified, 849);
 });

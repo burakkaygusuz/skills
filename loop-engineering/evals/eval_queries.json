@@ -28,6 +28,10 @@
     "should_trigger": true
   },
   {
+    "query": "Continuing from yesterday, finish the draft of docs/market-research.md using the interview notes in this repo. Keep it focused on the findings. No code changes are needed.",
+    "should_trigger": false
+  },
+  {
     "query": "sec scan flagged SQL injection in api/search.js line 88, pls patch",
     "should_trigger": true
   },

@@ -25,10 +25,18 @@
 [2026-12-10T14:00:02Z] DEBUG Heartbeat tick 20 memory=44MB
 [2026-12-10T14:00:02Z] ERROR FAIL rejects stale lease completion after lease renewal
 AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  actual: true
-  expected: false
-    at tests/retryQueue.test.ts:16:10
-    at RetryQueue.completeJob (src/worker/retryQueue.ts:23:3)
+
+true !== false
+
+    at TestContext.<anonymous> (tests/retryQueue.test.ts:16:10)
+    at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+    at Test.run (node:internal/test_runner/test:1447:25) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: true,
+  expected: false,
+  operator: 'strictEqual'
+}
 [2026-12-10T14:00:02Z] DEBUG Dumping diagnostic counters...
 [2026-12-10T14:00:02Z] DEBUG counter.jobs_enqueued=2
 [2026-12-10T14:00:02Z] DEBUG counter.leases_renewed=1

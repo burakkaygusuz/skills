@@ -2,7 +2,7 @@ export function applyDiscountCents(subtotalCents: number, percentOff: number): n
   if (subtotalCents < 0 || percentOff < 0 || percentOff > 100) {
     throw new Error("Invalid discount input");
   }
-  // Bug: truncates discount instead of rounding half-up, causing 1-cent overcharge on odd totals
+  // The discount calculation drops fractional cents. It must round half up. Odd totals can cause a 1-cent overcharge.
   const discount = Math.floor((subtotalCents * percentOff) / 100);
   return subtotalCents - discount;
 }

@@ -23,7 +23,7 @@ export class RetryQueue {
   completeJob(id: string, _leaseToken: number): boolean {
     const job = this.jobs.get(id);
     if (!job || job.completed) return false;
-    // Bug: ignores _leaseToken, allowing stale workers to complete renewed jobs
+    // This method does not check _leaseToken. A worker with an expired lease can complete a job after lease renewal.
     job.completed = true;
     return true;
   }
