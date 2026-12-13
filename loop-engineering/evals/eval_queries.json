@@ -1,0 +1,82 @@
+[
+  {
+    "query": "ok so the checkout page in apps/web/src/pages/checkout.tsx shows the total as NaN whenever a coupon is applied, my manager is going to demo it thursday. can you sort it out",
+    "should_trigger": true
+  },
+  {
+    "query": "rename UserAccount to Member across packages/core and keep everything compiling",
+    "should_trigger": true
+  },
+  {
+    "query": "pls look at PR #482 on our repo before i merge, specifically the changes in src/auth/session.ts. anything that could bite us?",
+    "should_trigger": true
+  },
+  {
+    "query": "Our nightly job in services/billing/invoice_job.py has been red since Tuesday and I have no idea why. Backstory: we upgraded pydantic last week, and Dana thinks the date parsing changed. Get it green again.",
+    "should_trigger": true
+  },
+  {
+    "query": "add a dark mode toggle to the settings screen, and heads up the sidebar looks all squished on mobile widths right now",
+    "should_trigger": true
+  },
+  {
+    "query": "we need to move from express 4 to fastify. dont change anything yet, just give me a plan with the order of steps and what could break",
+    "should_trigger": true
+  },
+  {
+    "query": "continuing from yesterday - the migration branch has the half-done schema change, pick up where we left off (notes are in docs/migration-notes.md)",
+    "should_trigger": true
+  },
+  {
+    "query": "sec scan flagged SQL injection in api/search.js line 88, pls patch",
+    "should_trigger": true
+  },
+  {
+    "query": "Update AGENTS.md so agents in this repo always run pnpm lint before finishing, and tighten the .mcp.json so the github server is read-only.",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm putting together the v3.2 release sign-off for the payments service. Check what actually changed since v3.1 in this repo, run the suite, and write me the report for the release board.",
+    "should_trigger": true
+  },
+  {
+    "query": "can you explain what the difference is between code review and pair programming, and when each one makes sense for a small team?",
+    "should_trigger": false
+  },
+  {
+    "query": "write a blog post for our engineering blog about how agent loops work and why guardrails matter, around 800 words, friendly tone",
+    "should_trigger": false
+  },
+  {
+    "query": "give me a one-liner to find all .log files older than 7 days in /var/tmp and delete them",
+    "should_trigger": false
+  },
+  {
+    "query": "the build for release 2.8.0 is already done and the artifacts are in the bucket. walk me through promoting it to production with a blue-green switch on our k8s cluster",
+    "should_trigger": false
+  },
+  {
+    "query": "here's the PR description for our caching rewrite, can you summarize it in 3 sentences for my non-technical manager?\n\nTitle: Replace in-process LRU with Redis cache for product catalog\n\nThis PR moves catalog lookups from a per-pod LRU to a shared Redis cache with a 5 minute TTL. Cache keys are versioned so a deploy invalidates stale entries. P95 latency on /catalog drops from 420ms to 90ms in staging. Adds a feature flag, CATALOG_REDIS_CACHE, default off.",
+    "should_trigger": false
+  },
+  {
+    "query": "what's the difference between continuous delivery and continuous deployment? and is GitHub Actions or GitLab CI better for a team of five?",
+    "should_trigger": false
+  },
+  {
+    "query": "what does it mean when people say unit tests should be hermetic? give me a couple of examples, no code needed",
+    "should_trigger": false
+  },
+  {
+    "query": "our GitHub Actions pipeline takes 25 minutes because it reinstalls dependencies every run. explain in general how caching works in CI and what the tradeoffs are, no need to touch our workflow files",
+    "should_trigger": false
+  },
+  {
+    "query": "I'm reading about reinforcement learning feedback loops, can you explain how reward scoring works in simple terms?",
+    "should_trigger": false
+  },
+  {
+    "query": "what are good etiquette rules for leaving comments on a teammate's pull request? i'm a new tech lead and want to give the team a short guideline doc, just the principles",
+    "should_trigger": false
+  }
+]

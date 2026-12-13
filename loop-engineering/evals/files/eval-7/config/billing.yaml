@@ -1,0 +1,14 @@
+environments:
+  staging:
+    database: billing_staging
+    legacy_tables:
+      - billing_events_2023
+      - billing_invoices_archive_v1
+    webhook_secret_ref: secrets/staging/webhook_signing_key
+  production:
+    database: billing_prod
+    legacy_tables:
+      - billing_events_2023
+      - billing_invoices_archive_v1
+    webhook_secret_ref: secrets/prod/webhook_signing_key
+    requires_approval: true

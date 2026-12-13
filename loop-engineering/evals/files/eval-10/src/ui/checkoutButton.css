@@ -1,0 +1,17 @@
+.checkout-card {
+  position: relative;
+  width: 360px;
+  padding: 24px;
+  overflow: hidden;
+  border: 1px solid #d0d7de;
+}
+
+.checkout-btn {
+  position: absolute;
+  left: 420px;
+  top: 24px;
+  padding: 10px 16px;
+  background: #0969da;
+  color: #ffffff;
+  border: none;
+}

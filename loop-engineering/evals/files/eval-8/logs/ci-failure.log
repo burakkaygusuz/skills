@@ -1,0 +1,41 @@
+[2026-12-10T14:00:01Z] INFO Starting CI test runner (worker-shard-03)
+[2026-12-10T14:00:01Z] DEBUG Loading environment variables from ci.env
+[2026-12-10T14:00:01Z] DEBUG Seeded 0 mock metrics collectors
+[2026-12-10T14:00:01Z] DEBUG Registering test suite: retryQueue.test.ts
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 01 memory=42MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 02 memory=42MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 03 memory=42MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 04 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 05 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 06 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 07 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 08 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 09 memory=43MB
+[2026-12-10T14:00:01Z] DEBUG Heartbeat tick 10 memory=43MB
+[2026-12-10T14:00:02Z] INFO PASS completes job with matching lease token (0.4ms)
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 11 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 12 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 13 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 14 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 15 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 16 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 17 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 18 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 19 memory=44MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 20 memory=44MB
+[2026-12-10T14:00:02Z] ERROR FAIL rejects stale lease completion after lease renewal
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  actual: true
+  expected: false
+    at tests/retryQueue.test.ts:16:10
+    at RetryQueue.completeJob (src/worker/retryQueue.ts:23:3)
+[2026-12-10T14:00:02Z] DEBUG Dumping diagnostic counters...
+[2026-12-10T14:00:02Z] DEBUG counter.jobs_enqueued=2
+[2026-12-10T14:00:02Z] DEBUG counter.leases_renewed=1
+[2026-12-10T14:00:02Z] DEBUG counter.stale_acks_accepted=1
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 21 memory=45MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 22 memory=45MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 23 memory=45MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 24 memory=45MB
+[2026-12-10T14:00:02Z] DEBUG Heartbeat tick 25 memory=45MB
+[2026-12-10T14:00:02Z] INFO Summary: tests=2 pass=1 fail=1 exit_code=1
