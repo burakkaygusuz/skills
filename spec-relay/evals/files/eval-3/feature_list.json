@@ -1,0 +1,20 @@
+[
+  {
+    "category": "functional",
+    "description": "The CLI prints every word with its count for a text file",
+    "steps": [
+      "Run: node cli.js count sample.txt",
+      "Check that the output contains the line 'the 3'"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "The CLI prints the N most frequent words, most frequent first",
+    "steps": [
+      "Run: node cli.js top 2 sample.txt",
+      "Check that the output is exactly 'the 3' and then 'and 2', one per line"
+    ],
+    "passes": false
+  }
+]

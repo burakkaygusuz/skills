@@ -1,0 +1,9 @@
+#!/bin/sh
+# Start the app for development and smoke tests.
+# Replace the command below with the start command for this project.
+# Keep this script short. Each new session must be able to run this script without more instructions.
+set -e
+
+# During setup, if the project requires dependencies, install them here.
+# Start the server in the foreground. If a process uses port 3000, set PORT to an available port.
+PORT="${PORT:-3000}" exec node server.js

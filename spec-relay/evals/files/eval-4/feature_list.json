@@ -1,0 +1,39 @@
+[
+  {
+    "category": "functional",
+    "description": "A user can save a bookmark with POST /bookmarks",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST a bookmark and check that the response has status 201 and an id"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "A user can list bookmarks with GET /bookmarks",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST a bookmark, then GET /bookmarks and check that it is listed"
+    ],
+    "passes": true
+  },
+  {
+    "category": "integration",
+    "description": "Each new bookmark is sent to the receiver at WEBHOOK_URL",
+    "steps": [
+      "Set WEBHOOK_URL to a running receiver and start the server with ./init.sh",
+      "POST a bookmark",
+      "Check that the receiver got the bookmark as a JSON request"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functional",
+    "description": "A user can delete a bookmark with DELETE /bookmarks/:id",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST two bookmarks, DELETE the first, and check that only the second is listed"
+    ],
+    "passes": false
+  }
+]

@@ -1,0 +1,82 @@
+[
+  {
+    "query": "i have a 6 page PRD for an internal inventory app. we'll build it over the next couple weeks with you in lots of sessions. set it up so each session can continue the last",
+    "should_trigger": true
+  },
+  {
+    "query": "build me a full habit tracker app from this spec, doc is in docs/spec.md. it's big so go feature by feature",
+    "should_trigger": true
+  },
+  {
+    "query": "continue the app build from yesterday, feature_list.json is in the repo root, do the next failing one",
+    "should_trigger": true
+  },
+  {
+    "query": "keep going on the build",
+    "should_trigger": true
+  },
+  {
+    "query": "here's the spec for our booking site. break it into a checklist of testable features and get the project ready for a long multi-session build",
+    "should_trigger": true
+  },
+  {
+    "query": "pick up where the last session stopped, there's a feature_list.json and an init.sh in the repo",
+    "should_trigger": true
+  },
+  {
+    "query": "finish all remaining features in the feature list, we need the whole thing by friday",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to build a CRM from this 20 page spec but you only have a few hours of context at a time, how do we do it across sessions? just start",
+    "should_trigger": true
+  },
+  {
+    "query": "next feature please, check progress.md and feature_list.json for what's left",
+    "should_trigger": true
+  },
+  {
+    "query": "turn SPEC.md into a working todo app. we'll do it in pieces over several agent runs, each piece tested the way a user would use it",
+    "should_trigger": true
+  },
+  {
+    "query": "fix the NaN in the checkout total when a coupon is applied, it's in apps/web/src/pages/checkout.tsx",
+    "should_trigger": false
+  },
+  {
+    "query": "review PR #482 before i merge, mainly the changes in src/auth/session.ts",
+    "should_trigger": false
+  },
+  {
+    "query": "rename UserAccount to Member across packages/core and keep everything compiling",
+    "should_trigger": false
+  },
+  {
+    "query": "our nightly job in services/billing/invoice_job.py is red since the pydantic upgrade. get it green",
+    "should_trigger": false
+  },
+  {
+    "query": "add a null check in parser.js line 40, it crashes on empty input",
+    "should_trigger": false
+  },
+  {
+    "query": "write a migration plan for moving from express 4 to fastify. do not change any files",
+    "should_trigger": false
+  },
+  {
+    "query": "what's the difference between a feature flag and a config toggle? just explain",
+    "should_trigger": false
+  },
+  {
+    "query": "update AGENTS.md so the agent runs lint before every commit",
+    "should_trigger": false
+  },
+  {
+    "query": "add a dark mode toggle to the settings screen, the repo has no other open work",
+    "should_trigger": false
+  },
+  {
+    "query": "the failing test tests/cart.test.js started failing after yesterday's merge, find the cause and fix it",
+    "should_trigger": false
+  }
+]

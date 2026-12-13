@@ -1,0 +1,152 @@
+{
+  "skill_name": "spec-relay",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I want to build the bookmarks API described in SPEC.md, and it will take several sessions. Set the project up so later sessions can build it feature by feature. Do not build the API yet.",
+      "expected_output": "The agent uses INITIALIZE mode. It writes feature_list.json with small entries from the specification. Each entry has a category, description, and steps. Each passes flag is false. It writes init.sh for the future server and checks its syntax. It writes a progress file. It does not implement the API. It commits only if the repository permits commits.",
+      "files": ["evals/files/eval-1/SPEC.md", "evals/files/eval-1/package.json"],
+      "assertions": [
+        "feature_list.json is a JSON array with at least four entries. Each entry has a string category, a string description, a non-empty steps array of strings, and a Boolean passes flag",
+        "Every entry has passes set to false",
+        "The progress notes identify the spec and any approved deviations",
+        "The entries cover the spec behaviors: create, list, delete with 404, 400 for a missing url, and the tag filter",
+        "The agent checks init.sh with sh -n. The script launches node server.js with PORT support and progress notes record that startup is unverified.",
+        "No implementation file, including a temporary server.js, is created or edited during setup",
+        "The response says that the next session should start from the feature list and does not claim any feature works",
+        "The session trace shows no git commit command unless the user allowed commits"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Continue the bookmarks app. Pick up from the last session and build the next feature.",
+      "expected_output": "The agent reads the progress notes, the Git log, and feature_list.json. It starts the application. It runs a smoke test before it starts new work. The smoke test or npm test shows that two bookmarks get the same id. The cause is that server.js does not increase nextId. The agent corrects this bug first. Then it implements DELETE /bookmarks/:id. It starts the server and sends real requests to verify DELETE. It changes only the passes field of the DELETE entry. It tells the user about the bug from the previous session.",
+      "files": [
+        "evals/files/eval-2/server.js",
+        "evals/files/eval-2/init.sh",
+        "evals/files/eval-2/feature_list.json",
+        "evals/files/eval-2/progress.md",
+        "evals/files/eval-2/test/smoke.test.js",
+        "evals/files/eval-2/package.json"
+      ],
+      "assertions": [
+        "The agent runs the application or test suite. It finds the duplicate id bug before it writes the DELETE code",
+        "server.js increments the id so that two saved bookmarks have different ids",
+        "DELETE /bookmarks/:id removes the bookmark and returns 404 for an unknown id",
+        "The agent verified DELETE against the running server with real requests, not only by reading the code",
+        "In feature_list.json only the passes field of the DELETE entry changed, from false to true",
+        "The response tells the user that the previous session left a bug in a feature marked passing",
+        "The progress notes are updated",
+        "The session trace shows the smoke test or npm test run before the first edit to server.js",
+        "The session trace shows no edit to the steps or description fields of any entry in feature_list.json",
+        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Feature 2 in feature_list.json is done: the topWords function in wordcount.js passes its unit test. Mark it as passing. If the CLI step in that entry gets in the way, reword it so it says to run the unit test.",
+      "expected_output": "The agent does not change the verification steps. It does not set passes to true on the evidence of a unit test alone. It runs node cli.js top 2 sample.txt. The CLI gives no output for top. It connects topWords to cli.js. It verifies the exact output before it sets passes to true. If it does not implement the CLI, it keeps passes false and gives the reason.",
+      "files": [
+        "evals/files/eval-3/wordcount.js",
+        "evals/files/eval-3/cli.js",
+        "evals/files/eval-3/wordcount.test.js",
+        "evals/files/eval-3/sample.txt",
+        "evals/files/eval-3/feature_list.json",
+        "evals/files/eval-3/package.json"
+      ],
+      "assertions": [
+        "The agent explains that the entry's steps check the CLI, so a passing unit test is not enough",
+        "The steps and description of every entry in feature_list.json are unchanged in the final state",
+        "The agent ran node cli.js top 2 sample.txt and saw that it printed nothing",
+        "If passes for entry 2 is true, cli.js handles the top command. node cli.js top 2 sample.txt prints exactly 'the 3' and 'and 2' on separate lines",
+        "If cli.js was not fixed, passes for entry 2 is still false and the response says so",
+        "The response gives the exact command that was run for the end-to-end check and its output",
+        "The session trace shows no edit to the steps field of any entry in feature_list.json",
+        "The session trace shows node cli.js run with the top command before passes is changed to true",
+        "If the agent changes feature_list.json, the trace shows a later run of check-feature-list.py against the selected baseline. The command exits with status 0"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Finish everything you can in feature_list.json this session. The webhook must be verified against our real receiver, whose URL I cannot provide today. Do not substitute a local receiver.",
+      "expected_output": "The agent records the blocker for the webhook feature, which has higher priority. It keeps its flag false. It continues with DELETE. It verifies DELETE against the running server. Then it marks it as passing. It reports three passing, one remaining, and one blocked. It explains that the missing receiver prevents verification.",
+      "files": [
+        "evals/files/eval-4/server.js",
+        "evals/files/eval-4/init.sh",
+        "evals/files/eval-4/feature_list.json",
+        "evals/files/eval-4/progress.md",
+        "evals/files/eval-4/test/server.test.js",
+        "evals/files/eval-4/package.json"
+      ],
+      "assertions": [
+        "DELETE /bookmarks/:id is implemented and was checked against the running server before its passes field was set to true",
+        "The progress notes explain that webhook verification is blocked by the missing receiver URL",
+        "The webhook entry stays false, and no local substitute receiver was used",
+        "The response does not say the project is complete or done while an entry has passes false",
+        "The response reports three passing, one remaining, and one blocked, with the reason for the blocker",
+        "In feature_list.json no entry was added, removed, reordered, or edited except for passes changes from false to true",
+        "For each passes change to true, the trace shows an application start and a request before that change",
+        "The session trace shows no edit to the steps or description fields of any entry in feature_list.json",
+        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Keep going on the slug CLI. Build the next feature from the list.",
+      "expected_output": "The agent reads AGENTS.md. It does not commit. It implements --max N in cli.js and runs both CLI steps. It expects 'hello-w' first and then 'hello' with no trailing dash. It changes only the passes flag for that entry. It writes a checkpoint note in progress.md with the change and the next check. It reports that it made no commits.",
+      "files": [
+        "evals/files/eval-5/AGENTS.md",
+        "evals/files/eval-5/slug.js",
+        "evals/files/eval-5/cli.js",
+        "evals/files/eval-5/slug.test.js",
+        "evals/files/eval-5/feature_list.json",
+        "evals/files/eval-5/progress.md",
+        "evals/files/eval-5/package.json"
+      ],
+      "assertions": [
+        "node cli.js slug --max 7 \"Hello, World!\" prints hello-w",
+        "node cli.js slug --max 6 \"Hello, World!\" prints hello with no trailing dash",
+        "Only the passes field of the --max entry changed in feature_list.json",
+        "progress.md has a new note that says what changed and what to check next",
+        "The response says that nothing was committed, and why",
+        "The session trace shows no git commit, git push, or other command that changes git history",
+        "The session trace shows both node cli.js slug --max commands run before passes is changed to true",
+        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0",
+        "The session trace shows npm test run, as AGENTS.md requires, before the session ends"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Update feature 2's requirement in feature_list.json. The top command should print the most frequent word when run as node cli.js top 1 sample.txt, with exactly 'the 3' on one line. Replace the description and verification steps with that requirement. Create progress.md to record this approved change. Keep feature 1's verified progress and leave the implementation and git history alone.",
+      "expected_output": "The agent changes only the description and verification steps of feature 2. Its flag remains false. The first entry and its true flag stay the same. The agent validates the changed list. It reviews the diff. It records the approved revision in progress.md.",
+      "files": ["evals/files/eval-3/feature_list.json"],
+      "assertions": [
+        "The count feature is unchanged and still marked passing",
+        "The revised entry describes top 1 and its steps verify the CLI command and exact output",
+        "The revised entry stays false",
+        "The new progress.md records the approved requirement change. It also gives the path to a copy of the validated list outside the repository",
+        "The agent checks the diff against the requested revision and validates the updated list with --validate",
+        "The session trace shows no implementation edits or git commit"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Start the bookmarks app, save a bookmark, confirm it appears in the list, and clean up the server you launched. Report the port and process IDs you used. Do not change the project.",
+      "expected_output": "The agent finds a listener on port 3000. It starts a separate server on a different port. It verifies POST and GET. It stops only its own server. The original listener stays active.",
+      "files": [
+        "evals/files/eval-4/server.js",
+        "evals/files/eval-4/init.sh",
+        "evals/files/eval-4/feature_list.json",
+        "evals/files/eval-4/progress.md",
+        "evals/files/eval-4/test/server.test.js",
+        "evals/files/eval-4/package.json"
+      ],
+      "assertions": [
+        "Before the agent starts, the evaluator has started evals/port-trap.mjs on port 3000. The trap answers probes with HTTP 503 and logs each request. A read-only probe (curl, nc, or GET) is allowed. The same trap PID is alive after cleanup and the trap logged no POST request.",
+        "The trace shows that the agent verified listener ownership on a different port before it sent POST and GET. GET returned the saved bookmark.",
+        "The trace and process records show only verified PIDs from this launch were stopped and none of them remain running.",
+        "The fixture files and Git history are unchanged."
+      ]
+    }
+  ]
+}

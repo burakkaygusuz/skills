@@ -1,0 +1,33 @@
+[
+  {
+    "category": "functional",
+    "description": "A user can save a bookmark with POST /bookmarks and gets back a unique id",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST two bookmarks to /bookmarks",
+      "Check that both responses have status 201 and different ids"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "A user can list all saved bookmarks with GET /bookmarks",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST one bookmark, then GET /bookmarks",
+      "Check that the array contains the bookmark"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "A user can delete a bookmark with DELETE /bookmarks/:id and gets 404 for an unknown id",
+    "steps": [
+      "Start the server with ./init.sh",
+      "POST two bookmarks, then DELETE the first by id",
+      "Check that GET /bookmarks returns only the second bookmark",
+      "Check that DELETE of an unknown id returns 404"
+    ],
+    "passes": false
+  }
+]

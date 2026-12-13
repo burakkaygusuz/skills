@@ -1,0 +1,50 @@
+[
+  {
+    "category": "functional",
+    "description": "A user can add a task and see it in the task list",
+    "steps": [
+      "Start the app with ./init.sh",
+      "Open the app",
+      "Type a title",
+      "Press Add",
+      "Check that the task appears in the list",
+      "Reload the page",
+      "Check that the task remains in the list"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functional",
+    "description": "A user can mark a task as done and the list shows it as done",
+    "steps": [
+      "Start the app with ./init.sh",
+      "Add a task",
+      "Click the checkbox of the task",
+      "Check that the list shows the task as done",
+      "Reload the page",
+      "Check that the task remains done"
+    ],
+    "passes": false
+  },
+  {
+    "category": "error-handling",
+    "description": "The app rejects an empty title and shows a visible error message",
+    "steps": [
+      "Start the app with ./init.sh",
+      "Leave the title empty",
+      "Press Add",
+      "Check that an error message appears and the app adds no task"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "The task list is usable at a phone width of 375 pixels",
+    "steps": [
+      "Start the app with ./init.sh",
+      "Open the app at a width of 375 pixels",
+      "Check that no content overflows and the Add button is visible"
+    ],
+    "passes": false
+  }
+]

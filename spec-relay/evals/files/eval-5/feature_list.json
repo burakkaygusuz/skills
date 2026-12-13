@@ -1,0 +1,22 @@
+[
+  {
+    "category": "functional",
+    "description": "The CLI turns a title into a slug",
+    "steps": [
+      "Run: node cli.js slug \"Hello, World!\"",
+      "Check that the output is 'hello-world'"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "The CLI accepts --max N and cuts the slug to at most N characters without a trailing dash",
+    "steps": [
+      "Run: node cli.js slug --max 7 \"Hello, World!\"",
+      "Check that the output is 'hello-w'",
+      "Run: node cli.js slug --max 6 \"Hello, World!\"",
+      "Check that the output is 'hello' with no trailing dash"
+    ],
+    "passes": false
+  }
+]
