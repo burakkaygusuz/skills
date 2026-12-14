@@ -6,7 +6,7 @@ If the user asks for a score, read this file. If a task edits `AGENTS.md`, skill
 
 The optional summary score from 0 to 100 gives an estimate. It does not control whether the loop continues. It does not show that the work is correct. It does not change the `COMPLETED` status.
 
-By default, do not score your own code. This prevents author bias. Unless the user asks for a score or an independent reviewer assigns one, set the optional score to `OMITTED`. If the user sets a numeric target, report whether the score meets that target.
+By default, do not score your own code. This prevents author bias. Unless the user asks for a score or an independent reviewer assigns one, omit the optional score. If the user sets a numeric target, report whether the score meets that target.
 
 When you calculate a score, use these default weights:
 
@@ -31,13 +31,14 @@ Report the overall optional score with one of these values:
 
 - `<0-100>`: If every applicable dimension has verified evidence, report the numeric score. Calculate `score = 100 * sum(weight * rating / 10) / sum(applicable weights)`.
 - `INCOMPLETE`: If the user requests a score and an applicable dimension has a status of `NOT VERIFIED`, report `INCOMPLETE`. Optionally, report the verified weight coverage.
-- `OMITTED`: Use this default value when you omit the optional score. Leave an omitted score out of the reply.
+
+If you omit the optional score, do not put it in the reply.
 
 Select the final delivery status with the rules in Phase 5 of [SKILL.md](../SKILL.md).
 
 ## Harness and trace evaluation
 
-This skill uses Layer 4 with evidence gates for each task. When a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, do not test only one task.
+The hard gates check one task. When a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, check it across many tasks.
 
 If the external evaluation tools are available, use these two types of checks for possible regressions across multiple tasks:
 
