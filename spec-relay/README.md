@@ -2,6 +2,12 @@
 
 This agent skill builds an application from a large specification across sessions. Each session continues the work from the previous session. The skill verifies each feature with an end-to-end test. The checker compares the list with a Git revision or a snapshot from before the edits. Give the snapshot path with `--base-file PATH`. The checker permits only changes to `passes`.
 
+## How it works
+
+![spec-relay multi-session workflow: Specification, INITIALIZE, State on Disk, and CONTINUE session loop from Orient through Save](../docs/images/spec-relay-workflow-v2.svg)
+
+Files on disk carry the state between sessions.
+
 ## When it triggers
 
 The skill applies to requests to build an application or a large set of features across sessions. It also applies to requests to continue that work. It also triggers when the repository already has the skill's `feature_list.json`. It does not trigger for single changes, bug fixes, refactors, or reviews in an ordinary repository.
