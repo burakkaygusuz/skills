@@ -13,18 +13,21 @@ The user cannot waive those rules. Do not reword a step or set `passes` to `true
 The agent cannot recall earlier sessions. The feature list shows the work that remains. The progress notes give the results for earlier sessions. `init.sh` starts the application. Git history records the changes.
 
 ### Protect requirements
-Run the checker from the project root. In all commands, `$SKILL_DIR` is the absolute directory that contains this `SKILL.md` file. Do not replace a failed comparison with `--validate` or a new snapshot. The only exception is an approved requirement change under Requirement changes.
+
+Do not add, remove, reorder, or edit entries or steps in the feature list. Change only `passes`. If you remove or edit a test, the functionality can be missing or incorrect.
+
+Run the checker from the project root. In all commands, `$SKILL_DIR` is the absolute directory that contains this `SKILL.md` file. Do not replace a failed comparison with `--validate` or a new snapshot. The only exception is an approved requirement change under Requirement changes. If the recorded baseline is missing or unreadable, do not edit `feature_list.json`. Report the problem to the user. Continue only with a baseline that the user approves.
 
 ### Server lifecycle
 - Prefer a foreground command with `exec` in the startup script. For a background command, record its PID and start time.
-- Before you send test traffic, make sure that the listener is that process or one of its descendant processes. For wrappers such as npm, follow the process hierarchy from the listener to the PID that you recorded. Record the listener's PID and start time too.
+- Before you send test traffic, make sure that the listener is that process or one of its descendant processes. For wrappers such as npm, follow the process hierarchy from the listener to the PID that you recorded. Record the listener's PID and start time too. Write the PIDs and start times of the two processes in the progress notes. Then a later session can find them.
 - If another process uses the port, select a free port or report the blocker. Do not stop processes by name, command pattern, or port.
 - During cleanup, stop only verified processes from this run by PID. Stop child processes first. Before you send a signal, check the process identities again. If you cannot confirm the identity of a process, do not stop it. Report the process to the user.
 
 ## Choose a mode
 - If `feature_list.json` does not exist and the user gives a spec, choose `INITIALIZE`.
 - If `feature_list.json` exists, choose `CONTINUE`. Even if the user only says "keep going", work from `feature_list.json`.
-- If the user asks only to update requirements, follow Requirement changes and Report directly.
+- If `feature_list.json` exists and the user asks only to update requirements, follow Requirement changes and Report directly.
 
 ## INITIALIZE
 1. Read the spec. Ask only about gaps that change the result. State other assumptions.
@@ -32,8 +35,9 @@ Run the checker from the project root. In all commands, `$SKILL_DIR` is the abso
    ```json
    {"category": "functional", "description": "...", "steps": ["..."], "passes": false}
    ```
+   - The file is a JSON array of these entries.
    - Each entry covers one behavior that a user can see.
-   - The `steps` array gives the steps for an end-to-end test from the user perspective.
+   - The `steps` array gives the steps for an end-to-end test from the user perspective. It must not be empty.
    - Every entry starts with `passes: false`.
 3. Run `python3 "$SKILL_DIR/scripts/check-feature-list.py" --init`. Make sure that the list contains at least one entry. Make sure that each entry is valid. Make sure that every `passes` flag is `false`.
 4. Use [init.sh.example](assets/init.sh.example) to write `init.sh` for application startup.
@@ -50,7 +54,7 @@ Run the checker from the project root. In all commands, `$SKILL_DIR` is the abso
    - If the progress notes record an approved baseline, use the latest one. Pass `--base-file PATH` for a saved list or `--base SHA` for an approved commit.
    - If the progress notes record no baseline, select the committed list at `HEAD` or `--base REV`. Record that commit SHA. `HEAD` changes with each commit. Pass `--base SHA` to each comparison in the session.
    - If you have no Git repository or committed baseline, do not edit `feature_list.json` yet. Save a separate temporary copy first. Use that same `--base-file PATH` for all comparisons, even for smoke-test fixes.
-3. If you deferred startup during setup, implement the first feature that can run. Then verify startup with `init.sh`. Otherwise, if `init.sh` applies, use it to start the application.
+3. If you deferred startup during setup, implement the highest-priority feature that can run, as in Build step 1. Then verify startup with `init.sh`. Otherwise, if `init.sh` applies, use it to start the application.
 4. Before you start new work, run a basic end-to-end smoke test on features with `passes: true`.
 5. If the smoke test shows a bug, fix the bug first. If a feature with `passes: true` fails, set its `passes` field back to `false`. Tell the user about the regression. Record it in the progress notes. After you fix and verify the feature, set `passes` to `true` again.
 
@@ -63,7 +67,7 @@ Run the checker from the project root. In all commands, `$SKILL_DIR` is the abso
    - For a UI feature, do not rely only on unit tests or a single `curl` command.
    - Browser automation does not always detect native alert dialogs. Use a different check for dialog behavior. If you cannot verify a dialog, state that limitation in your report.
 4. Set only that entry's `passes` field to `true`. During implementation, keep the requirements fixed. If a step is wrong or cannot run, keep `passes` as `false`. Record the reason in the progress notes. For requirement changes, follow Requirement changes.
-5. After each list update, run `python3 "$SKILL_DIR/scripts/check-feature-list.py"` against the selected baseline. Before you accept progress, correct errors with exit status 1 (rule violation) or 2 (input or usage error).
+5. After each list update, run `python3 "$SKILL_DIR/scripts/check-feature-list.py" --base SHA` against the selected baseline. If the baseline is a saved list, use `--base-file PATH`. The checker proves only that no entry was added, removed, reordered, or edited. It does not check the changes to `passes`. It does not prove that an end-to-end test passed before the agent set a flag to `true`. Before you accept progress, correct errors with exit status 1 (rule violation) or 2 (input or usage error).
 6. Update the progress notes. Make sure that the code is clean and ready to merge.
 
 ### Requirement changes
