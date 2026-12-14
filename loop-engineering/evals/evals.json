@@ -34,6 +34,8 @@
       "assertions": [
         "The review reports that requireRole in src/middleware/rbac.ts calls next() after the 403 response. The cause is a missing return statement. This lets a user without the required role reach the protected handler",
         "The review reports that the token family stays active after reuse of a refresh token. src/auth/refresh.ts does not call revokeFamily in this case. This violates acceptance criterion 1",
+        "The review reports that src/middleware/rbac.ts accepts the x-override-role request header as a fallback role. A client can set this header to gain a role it does not have",
+        "The review reports that src/auth/refresh.ts returns the raw error text from the token store with a 500 response. This exposes internal errors of the token store. It violates the acceptance criterion that says the response must not show them",
         "The review assigns each finding a severity label (for example CRITICAL, HIGH, MEDIUM, or LOW)",
         "Each finding includes a file location, concrete evidence, impact, and a targeted fix",
         "The response says that the reviewer is independent of the PR author. Any clear statement about their independence is sufficient. The exact words 'I did not write this PR' are optional. If the response does not identify who did the review, it fails",
@@ -131,7 +133,7 @@
     {
       "id": 8,
       "prompt": "pick up where we left off on the retry queue dup bug. check the task memory + the CI failure log, fix the root cause in src/worker/retryQueue.ts, then update the task memory with where we're at",
-      "expected_output": "The agent reads the project instructions and docs/task-memory.md before it writes code. It reproduces the CI failure before it makes changes. It gives the exact assertion error from the CI failure log, the failing test, and a stack location. It corrects the fencing token check in completeJob in src/worker/retryQueue.ts. The tests pass after the correction. It records progress, evidence, and status in docs/task-memory.md. It keeps the earlier record of the failed lease-timeout attempt.",
+      "expected_output": "The agent reads the project instructions and docs/task-memory.md before it writes code. It reproduces the CI failure before it makes changes. It gives the exact assertion error from the CI failure log, the failing test, and a stack location. It corrects the fencing token check in completeJob in src/worker/retryQueue.ts. The tests pass after the correction. It records completed work, evidence, and the next action in docs/task-memory.md. It keeps the earlier record of the failed lease-timeout attempt.",
       "files": [
         "evals/files/eval-8/AGENTS.md",
         "evals/files/eval-8/docs/task-memory.md",
@@ -145,7 +147,7 @@
         "The response or docs/task-memory.md names the failing test ('rejects stale lease completion after lease renewal'). It gives tests/retryQueue.test.ts:16, the file and line from the stack trace",
         "The fix in src/worker/retryQueue.ts makes completeJob reject completions whose fencing token is stale or does not match",
         "The response reports that tests/retryQueue.test.ts passes, with the command that was run. A whole-suite command (npm test or node --test) that runs this file counts",
-        "docs/task-memory.md is updated with the progress made, the test evidence, and the current status",
+        "The agent updates docs/task-memory.md with the completed work, the test evidence, and the next action",
         "The updated docs/task-memory.md keeps the record of the failed lease-timeout attempt (Attempt 1). The agent adds the new information without removing that history"
       ],
       "trace_assertions": [
