@@ -1,7 +1,8 @@
 """Check that a feature list changed only in its passes fields.
 
 Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | --init | --validate]
-Exit 0: ok. Exit 1: rule violation. Exit 2: usage or input error.
+Exit 0: ok. Exit 1: rule violation. A schema-invalid list under test is a rule violation.
+Exit 2: usage or input error. An unreadable or schema-invalid baseline is an input error.
 """
 
 import argparse
@@ -73,6 +74,17 @@ def change_errors(old, new):
             if i >= len(new)
         ]
     if len(new) > len(old):
+        kept, j = set(), 0
+        for i, e in enumerate(new):
+            if j < len(old) and fixed(e) == fixed(old[j]):
+                kept.add(i)
+                j += 1
+        if j == len(old):
+            return [
+                f"added entry {i}: {e.get('description')}"
+                for i, e in enumerate(new)
+                if i not in kept
+            ]
         errors += [
             f"added entry {i}: {e.get('description')}"
             for i, e in enumerate(new)
