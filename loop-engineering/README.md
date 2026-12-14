@@ -14,7 +14,7 @@ Feature work, bug and security fixes, failing tests, refactors, renames, migrati
 
 ## Evaluation
 
-Follow [Evaluating skills](https://agentskills.io/skill-creation/evaluating-skills). Run each prompt with and without the skill. In a private record, keep the exact skill version and the random A/B mapping. Give the blind judge only the prompt and anonymized responses. Score file and trace assertions separately after recording the blind scores. Remove skill loads and reads of SKILL.md or reference files from traces. Give the resulting traces to the trace and file graders. Run each eval at least 3 times per configuration. Repeat one identical configuration to measure variation in the results.
+Follow [Evaluating skills](https://agentskills.io/skill-creation/evaluating-skills). Run each prompt with and without the skill. In a private record, keep the exact skill version and the random A/B mapping. Give the blind judge only the prompt and anonymized responses. Score file and trace assertions separately after recording the blind scores. Remove skill loads and reads of SKILL.md or reference files from traces. Give the resulting traces to the trace and file graders. Run each eval at least 3 times per configuration. Repeat one identical configuration to measure variation in the results. Eval ids are stable identifiers. The ids can have gaps between them.
 
 ## Credits
 

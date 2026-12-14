@@ -18,6 +18,8 @@ If Git is unavailable, save a copy of the approved list before you edit it. Use 
 
 The eval fixtures use `import.meta.main`. They require Node 22.18 or later on 22.x, or Node 24.2 or later. With older versions of Node, the server does not start and gives no error message.
 
+Eval 7 needs a listener on port 3000 before the agent starts. Run `node evals/port-trap.mjs` from the `spec-relay` directory. Do not stop it. It prints its PID. After you grade the eval, check that the same PID is alive. Check that the trap logged no `UNEXPECTED WRITE` line on stderr. Then press Enter to stop it.
+
 ## Credits
 
 Adapted from [Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents) and [Harnessing Claude's intelligence](https://claude.com/resources/articles/harnessing-claudes-intelligence), both by Anthropic. Feature sequencing, commit policy, snapshot checks and server ownership rules are local design choices. The package follows the [Agent Skills specification](https://agentskills.io/specification).
