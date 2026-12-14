@@ -64,7 +64,7 @@ jobs:
           mkdir dist
           for skill in */SKILL.md; do
             skill="${skill%/SKILL.md}"
-            zip -qr "dist/$skill.zip" "$skill" -x "$skill/evals/*"
+            zip -qr "dist/$skill.zip" "$skill" -x "$skill/evals/*" "$skill/README.md"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
