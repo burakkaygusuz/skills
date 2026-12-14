@@ -26,14 +26,14 @@ jobs:
         with:
           args: format --check
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uvx ty check --output-format=github
+      - run: uvx ty@1.4.0 check --output-format=github
       - run: shellcheck spec-relay/assets/init.sh.example
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       - run: |
-          npm install --no-save --no-package-lock eslint @eslint/js globals
+          npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.0
           npx --no-install eslint --max-warnings 0 .
       - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
 
@@ -47,7 +47,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Validate skills
         run: |
-          uv run --isolated --no-project --with "skills-ref>=0.1.1,<0.2" python -I - <<'EOF'
+          uv run --isolated --no-project --with "skills-ref==0.1.1" python -I - <<'EOF'
           import sys
           from pathlib import Path
           from skills_ref import validate
