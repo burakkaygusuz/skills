@@ -10,7 +10,7 @@ Files on disk carry the state between sessions.
 
 ## When it triggers
 
-The skill applies to requests to build an application or a large set of features across sessions. It also applies to requests to continue that work. It also triggers when the repository already has the skill's `feature_list.json`. It does not trigger for single changes, bug fixes, refactors, or reviews in an ordinary repository.
+The skill applies to requests to build an application or a large set of features across sessions. It also applies to requests to continue that work. The skill's `feature_list.json` in the repository is a signal only when the user asks to continue, build, or complete the work. It does not trigger for single changes, bug fixes, refactors, or reviews in an ordinary repository.
 
 If Git is unavailable, save a copy of the approved list before you edit it. Use that copy for each comparison during the session. Before you report progress, correct any baseline error (exit status 2).
 
