@@ -3,6 +3,7 @@ name: loop-engineering
 description: >-
   This skill covers code plans, changes, tests, and reviews in a repository. It uses check results, diff reviews, and visual checks for UI changes. Use it for features, bug fixes, security fixes, and test failures. Use it for refactoring, renames, migration plans, and diff or pull request reviews. Use it for small edits, read-only plans, and read-only reviews. This also applies if the user does not ask for tests or a review. Use it to continue code changes across sessions, correct UI display problems, and write release sign-off reports. Use it for changes to AGENTS.md, skills, prompts, or MCP configuration. Do not use it for general questions, concept explanations, non-code documents, or work outside a repository.
 license: MIT
+compatibility: Requires a code repository and a shell.
 ---
 # Loop Engineering
 

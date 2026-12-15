@@ -1,0 +1,29 @@
+{
+  "name": "burakkaygusuz-skills",
+  "owner": {
+    "name": "Burak Kaygusuz"
+  },
+  "metadata": {
+    "description": "Agent skills for repository code changes and for application builds across sessions."
+  },
+  "plugins": [
+    {
+      "name": "loop-engineering",
+      "description": "Plans, changes, tests, and reviews repository code. Requires evidence before completion.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/loop-engineering"
+      ]
+    },
+    {
+      "name": "spec-relay",
+      "description": "Builds an application from a specification across sessions. Verifies one feature at a time.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/spec-relay"
+      ]
+    }
+  ]
+}
