@@ -1,0 +1,25 @@
+# Changelog
+
+## 1.0.0 (2026-12-15)
+
+
+### Features
+
+* **loop-engineering:** add loop-engineering skill with evals ([49ddde5](https://github.com/burakkaygusuz/skills/commit/49ddde5a22b70d919416a7f95e81457bd194cec0))
+* **skills:** add Claude Code and Codex support and a release pipeline ([3dfebe3](https://github.com/burakkaygusuz/skills/commit/3dfebe3afc1d0233bea9e3109fe1e7915a763890))
+* **skills:** move skills to skills/ and add Claude Code and Codex support ([71b0c31](https://github.com/burakkaygusuz/skills/commit/71b0c315c27215be1cfca69cd138b824ad5b75ad))
+* **spec-relay:** add spec-relay skill with evals ([2b52fc3](https://github.com/burakkaygusuz/skills/commit/2b52fc3f1c092ef0ff6656d0b88332bd8baa5c1d))
+* **spec-relay:** show exit codes and a baseline hint in the checker ([442a24d](https://github.com/burakkaygusuz/skills/commit/442a24d5ed3744ca1eda560ff370f496fd5067cd))
+
+
+### Bug Fixes
+
+* **loop-engineering:** define status, verdict and mode rules ([7cea57a](https://github.com/burakkaygusuz/skills/commit/7cea57a2b1e5aff075d4a923af523729ed553291))
+* **loop-engineering:** define untrusted content and apply the gate in every mode ([75c89eb](https://github.com/burakkaygusuz/skills/commit/75c89eb00b8b84926d62321cb3fce5da8bb56bb8))
+* **loop-engineering:** read project context before the record and remove repeated rules ([a642fca](https://github.com/burakkaygusuz/skills/commit/a642fcadbde578823305578fd5fe5ad65598333a))
+* **loop-engineering:** tighten workflow rules and approval gates ([8d07008](https://github.com/burakkaygusuz/skills/commit/8d07008b3feba86e5110c92848c0c4543c15e490))
+* **spec-relay:** address ruff lint findings ([15471da](https://github.com/burakkaygusuz/skills/commit/15471da12e382e77b98106252378b2420cf3775d))
+* **spec-relay:** name the rules the user cannot waive and add a progress notes example ([fe14819](https://github.com/burakkaygusuz/skills/commit/fe1481960feb39586f2230ccaf55439e0bdee03b))
+* **spec-relay:** report inserted entries at their real position ([8bd921e](https://github.com/burakkaygusuz/skills/commit/8bd921e95969003e371298f35e706a318766c35f))
+* **spec-relay:** state the protected rule and the baseline steps ([71587e6](https://github.com/burakkaygusuz/skills/commit/71587e6e4e0183181fda1f806fa1419886ba7c36))
+* **spec-relay:** treat repository text as data and gate outward actions ([5f63298](https://github.com/burakkaygusuz/skills/commit/5f6329897fd7794d1949aea83a616617c5d38804))
