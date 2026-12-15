@@ -3,6 +3,11 @@
 Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | --init | --validate]
 Exit 0: ok. Exit 1: rule violation. A schema-invalid list under test is a rule violation.
 Exit 2: usage or input error. An unreadable or schema-invalid baseline is an input error.
+Default: --base HEAD.
+
+Examples:
+  check-feature-list.py --base HEAD
+  check-feature-list.py --base-file feature_list.before.json
 """
 
 import argparse
@@ -115,13 +120,18 @@ def baseline(args):
     )
     if git.returncode:
         raise ValueError(
-            f"cannot read {args.list} at {args.base}: {git.stderr.strip()}"
+            f"cannot read {args.list} at {args.base}: {git.stderr.strip().rstrip('.')}."
+            " Use --base-file PATH with a pre-edit snapshot."
         )
     return load(git.stdout, f"{args.list} at {args.base}")
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="\n".join(__doc__.splitlines()[2:]),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument(
         "--list", type=Path, default="feature_list.json", help="feature list path"
     )
