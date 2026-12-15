@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/burakkaygusuz/skills/compare/v1.0.0...v1.1.0) (2026-12-15)
+
+
+### Features
+
+* **loop-engineering:** enforce deterministic checks and extract CI skill validator ([1d9ade2](https://github.com/burakkaygusuz/skills/commit/1d9ade2f3a05705833350f0450b27786c3f98a39))
+* **loop-engineering:** enforce deterministic checks for recurring issues ([5ee995e](https://github.com/burakkaygusuz/skills/commit/5ee995e2557dd1b70ed95e10cbea8a6588469609))
+
 ## 1.0.0 (2026-12-15)
 
 
