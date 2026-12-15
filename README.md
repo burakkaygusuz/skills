@@ -25,13 +25,15 @@ Add this repository as a plugin marketplace. Then install a skill.
 
 ### Codex
 
-Codex reads skills from `~/.agents/skills` and from `.agents/skills` in a repository. Copy a skill folder to one of these locations.
+Codex reads the same plugin marketplace. Add this repository. Then install a skill.
 
 ```bash
-git clone https://github.com/burakkaygusuz/skills.git
-mkdir -p ~/.agents/skills
-cp -R skills/skills/spec-relay ~/.agents/skills/
+codex plugin marketplace add burakkaygusuz/skills
+codex plugin add loop-engineering@burakkaygusuz-skills
+codex plugin add spec-relay@burakkaygusuz-skills
 ```
+
+As an alternative, copy a skill folder to `~/.agents/skills` or to `.agents/skills` in a repository.
 
 ### Other agents
 
