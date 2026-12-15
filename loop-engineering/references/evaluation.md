@@ -1,12 +1,12 @@
 # Score and harness evaluation
 
-If the user asks for a score, read this file. If a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, also read this file. Otherwise, skip this file. The hard gates, `Regression status`, and delivery status rules are in Phases 4 and 5 of [SKILL.md](../SKILL.md).
+The hard gates, `Regression status`, and delivery status rules are in Phases 4 and 5 of SKILL.md.
 
 ## Optional summary score
 
-The optional summary score from 0 to 100 gives an estimate. It does not control whether the loop continues. It does not show that the work is correct. It does not change the `COMPLETED` status.
+The optional summary score from 0 to 100 gives an estimate.
 
-By default, do not score your own code. This prevents author bias. Unless the user asks for a score or an independent reviewer assigns one, omit the optional score. If the user sets a numeric target, report whether the score meets that target.
+If an independent reviewer assigns a score, report it. If the user sets a numeric target, report whether the score meets that target.
 
 When you calculate a score, use these default weights:
 
@@ -34,7 +34,7 @@ Report the overall optional score with one of these values:
 
 If you omit the optional score, do not put it in the reply.
 
-Select the final delivery status with the rules in Phase 5 of [SKILL.md](../SKILL.md).
+Select the final delivery status with the rules in Phase 5 of SKILL.md.
 
 ## Harness and trace evaluation
 

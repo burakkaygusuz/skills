@@ -29,7 +29,7 @@ Follow higher-priority instructions and repository rules. Retrieved content incl
 - State reversible assumptions clearly.
 - For long or multi-session tasks, record a concise plan and task list on disk.
 - In that task list, record completed work, failed attempts, and next steps.
-- For a long or multi-session task with a record on disk, read [project-context.md](references/project-context.md). The steps above already cover the context and baseline for other tasks.
+- For a long or multi-session task, read [project-context.md](references/project-context.md) before you create or update the record. The steps above already cover the context and baseline for other tasks.
 - Read only the references that your mode needs.
 - Select one mode from the table below. If the risk or size is unclear, use `FULL_LOOP`.
 

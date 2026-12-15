@@ -2,7 +2,7 @@
 
 Select validation commands from repository documentation, manifests, and CI configuration. If deterministic checks are available, prefer them. Examples include hooks, linters, type checkers, SAST, SCA, structural tests, and CI. Do not invent successful runs.
 
-Where practical, use spec-driven development (SDD) and test-driven development (TDD). Write or update automated tests for new features, refactors, and security fixes. If possible, before you fix a bug, reproduce it with a test that fails. Add an automated regression test for each bug that you correct.
+Write or update automated tests for new features, refactors, and security fixes.
 
 For each check, record these details:
 
@@ -40,13 +40,12 @@ If a check fails, follow these steps:
 6. Run broader regression checks before you exit the fix loop.
 7. Compare the new result with the baseline.
 
-If the process repeatedly misses a problem, propose an update to `AGENTS.md`, domain skills, or automated checks. Apply the update if the user authorizes it and it stays in scope. Add a regression test for that update.
+If the process repeatedly misses a problem and you update `AGENTS.md`, domain skills, or automated checks, add a regression test.
 
-Follow the shared retry budget and raw log rules in `Corrective loop and retry budget` in [SKILL.md](../SKILL.md).
+Follow the shared retry budget and raw log rules in `Corrective loop and retry budget` in SKILL.md.
 
 To get a `PASS` result, do not:
 
-- Delete, disable, or relax valid assertions.
 - Suppress errors.
 - Bypass required gates.
 

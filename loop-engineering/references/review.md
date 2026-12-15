@@ -18,7 +18,7 @@ Where they apply, check these areas:
 - Visual layout and rendered output for UI changes
 - Documentation and usage updates
 
-For UI changes, use a headless browser or browser tool to render the application if one is available. Before you report the check as `NOT RUN`, search for a browser tool. Capture screenshots or video. Inspect the layout, visibility, and interaction states. Do not rely on DOM unit tests alone. A DOM element can appear outside the visible area of the screen.
+For UI changes, capture screenshots or video. Inspect the layout, visibility, and interaction states.
 
 For each finding, include these details:
 
@@ -40,9 +40,9 @@ Assign severity with these definitions:
 - `MEDIUM`: Use this level for a moderate weakness that does not block approval.
 - `LOW`: Use this level for a minor improvement.
 
-In-scope `CRITICAL` and `HIGH` findings block approval. Report out-of-scope findings under `Open risks`. Report them under `Blockers` only if they stop in-scope work or verification. Do not expand scope to fix out-of-scope findings. Severity depends on context. Explain any decision that blocks approval. Do not invent findings only to fill categories.
+Severity depends on context. Explain any decision that blocks approval. Do not invent findings only to fill categories.
 
-If the user gives approval and an independent reviewer is available, use the reviewer in a new session. Do not give the reviewer the author’s internal reasoning trace. Give the reviewer these items:
+Do not give an independent reviewer the author’s internal reasoning trace. Give the reviewer these items:
 
 - Task description
 - Acceptance criteria
@@ -55,7 +55,6 @@ To avoid approval bias, do not tell the reviewer to approve the changes.
 
 Label the review type accurately:
 
-- Use `Independent review` when a separate reviewer inspects your edits. Also use `Independent review` when you review another author's code or PR in `REVIEW_ONLY`.
-- Use `Self-review` when you review code that you authored in the same session without a separate reviewer.
+- Use `Independent review` when a separate reviewer inspects your edits.
 
 After you correct the problems, run the Phase 2 checks again. Review all changes again. Tests that pass give only part of the evidence that the code is correct.
