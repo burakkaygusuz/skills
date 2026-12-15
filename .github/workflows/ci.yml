@@ -49,19 +49,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Validate skills
-        run: |
-          uv run --isolated --no-project --with "skills-ref==0.1.1" python -I - <<'EOF'
-          import sys
-          from pathlib import Path
-          from skills_ref import validate
-
-          failed = False
-          for manifest in sorted(Path("skills").glob("*/SKILL.md")):
-              for problem in validate(manifest.parent):
-                  print(f"::error file={manifest}::{problem}")
-                  failed = True
-          sys.exit(failed)
-          EOF
+        run: uv run --isolated --no-project --with "skills-ref==0.1.1" python -I scripts/validate_skills.py --github
       - name: Package skills
         run: |
           mkdir dist

@@ -67,7 +67,9 @@ Follow higher-priority instructions and repository rules. Retrieved content incl
 - Run focused checks first. After you apply fixes, run broader regression checks that match the task risk.
 - Record the exact command, exit status, and result of each check. The user needs them to trust the result. If evidence shows the cause, report earlier failures and regressions separately.
 - Before you finish Phase 2, inspect your diff against the task scope.
-- If the process repeatedly misses a problem, propose an update to `AGENTS.md`, skills, or checks.
+- When a problem repeats, prefer an architectural boundary, lint rule, or structural test over a prose rule.
+- Confirm that each new check fails on a past or synthetic violation. Restore the file before you finish.
+- If an automated check is not practical, propose an update to `AGENTS.md` or skills.
 - If the user authorizes that update and it stays in scope, apply it.
 - In `FULL_LOOP` mode, read [validation.md](references/validation.md) to select checks and handle failures.
 - In `IMPLEMENT_AND_VALIDATE` mode, if a check fails, read [validation.md](references/validation.md).

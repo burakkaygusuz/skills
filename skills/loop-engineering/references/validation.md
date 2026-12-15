@@ -23,10 +23,12 @@ Report each check with one of these status labels:
 | Logic or bug fix | Reproduction test that fails, unit tests, boundary cases, automated regression test, broader regression suite |
 | API | Contract tests, authorization tests, invalid-input tests, SAST, integration tests |
 | Architecture or refactor | Structural tests that enforce architecture, type check, lint, regression suite |
-| UI | Build, interaction tests, responsive layout, accessibility, and screenshots or video (if a headless browser or tool exists) |
+| UI | Build, interaction tests, post-action persistence, responsive layout, accessibility, and screenshots or video (if a headless browser or tool exists) |
 | Database | Migration compatibility, integrity checks, rollback strategy, safe test environment |
 | Dependencies or configuration | Build, lockfile consistency, SAST and SCA scans (if they are available), integration tests |
 | Performance | Comparable baseline and benchmark under documented conditions |
+
+For UI or stateful changes, verify post-action persistence rather than surface UI feedback alone. For example, reload the view or query the data store after a write.
 
 Run focused checks first. Then run the required broader checks.
 
@@ -40,7 +42,7 @@ If a check fails, follow these steps:
 6. Run broader regression checks before you exit the fix loop.
 7. Compare the new result with the baseline.
 
-If the process repeatedly misses a problem and you update `AGENTS.md`, domain skills, or automated checks, add a regression test.
+When a problem repeats, prefer an architectural boundary, lint rule, or structural test over a prose rule. Confirm that the new check fails on a past or synthetic violation. Restore the file before you finish. If you update `AGENTS.md`, domain skills, or automated checks, add a regression test.
 
 Follow the shared retry budget and raw log rules in `Corrective loop and retry budget` in SKILL.md.
 
