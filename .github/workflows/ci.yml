@@ -27,7 +27,7 @@ jobs:
           args: format --check
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uvx ty@1.4.0 check --output-format=github
-      - run: shellcheck spec-relay/assets/init.sh.example
+      - run: shellcheck skills/spec-relay/assets/init.sh.example
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -35,6 +35,9 @@ jobs:
       - run: |
           npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.0
           npx --no-install eslint --max-warnings 0 .
+      - run: |
+          npm install --no-save --no-package-lock @anthropic-ai/claude-code@2.1.347
+          npx --no-install claude plugin validate .
       - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
 
   build:
@@ -53,7 +56,7 @@ jobs:
           from skills_ref import validate
 
           failed = False
-          for manifest in sorted(Path().glob("*/SKILL.md")):
+          for manifest in sorted(Path("skills").glob("*/SKILL.md")):
               for problem in validate(manifest.parent):
                   print(f"::error file={manifest}::{problem}")
                   failed = True
@@ -62,9 +65,10 @@ jobs:
       - name: Package skills
         run: |
           mkdir dist
+          cd skills
           for skill in */SKILL.md; do
             skill="${skill%/SKILL.md}"
-            zip -qr "dist/$skill.zip" "$skill" -x "$skill/evals/*" "$skill/README.md"
+            zip -qr "../dist/$skill.zip" "$skill" -x "$skill/evals/*" "$skill/README.md"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

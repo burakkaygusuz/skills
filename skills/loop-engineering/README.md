@@ -4,7 +4,7 @@ An agent skill that plans, changes, tests, and reviews code in a repository. It 
 
 ## How it works
 
-![loop-engineering five-phase workflow: Task, 1. Learn, 2. Guard, 3. Review, 4. Score with retry loop to Guard, and 5. Deliver](../docs/images/loop-engineering-workflow-v2.svg)
+![loop-engineering five-phase workflow: Task, 1. Learn, 2. Guard, 3. Review, 4. Score with retry loop to Guard, and 5. Deliver](../../docs/images/loop-engineering-workflow-v2.svg)
 
 The mode decides which phases run. Plans and reviews do not edit files.
 

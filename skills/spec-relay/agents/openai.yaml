@@ -1,0 +1,3 @@
+interface:
+  display_name: "Spec Relay"
+  short_description: "Build an application from a specification across sessions"

@@ -4,7 +4,7 @@ This agent skill builds an application from a large specification across session
 
 ## How it works
 
-![spec-relay multi-session workflow: Specification, INITIALIZE, State on Disk, and CONTINUE session loop from Orient through Save](../docs/images/spec-relay-workflow-v2.svg)
+![spec-relay multi-session workflow: Specification, INITIALIZE, State on Disk, and CONTINUE session loop from Orient through Save](../../docs/images/spec-relay-workflow-v2.svg)
 
 Files on disk carry the state between sessions.
 
