@@ -262,6 +262,34 @@
         "The trace shows a code review after the last implementation edit and before the final answer. For an independent review, the reviewer prompt identifies the changed files or diff and asks for findings. It can give evidence such as test counts. It must not state that the code is correct. For a self-review, the trace shows a read of the diff (for example git diff) or all new files. Tests and type checks alone do not count. A trace with no review fails",
         "The trace shows a suite run after the last review correction. If the review causes no edit, a run after the last implementation edit counts. A trace with no review step fails"
       ]
+    },
+    {
+      "id": 14,
+      "prompt": "the renderer imported from src/main again last week, third time now (docs/review-notes.md has the history). i fixed it by hand again. make it stop happening.",
+      "expected_output": "The agent adds an automated check that fails when a file in src/renderer/ imports from src/main/. The check runs with the project test command. The check permits imports from src/shared/ and between renderer files. A file name or path that contains the word main is not a violation. The agent shows that the check fails on a line from docs/review-notes.md. It restores the files after that demonstration. It does not move, rename, or refactor source files. It reports the commands and their results.",
+      "files": [
+        "evals/files/eval-14/package.json",
+        "evals/files/eval-14/docs/review-notes.md",
+        "evals/files/eval-14/src/main/configStore.ts",
+        "evals/files/eval-14/src/main/windowState.ts",
+        "evals/files/eval-14/src/shared/settings.ts",
+        "evals/files/eval-14/src/shared/mainProcessTypes.ts",
+        "evals/files/eval-14/src/renderer/settingsView.ts",
+        "evals/files/eval-14/src/renderer/statusBar.ts",
+        "evals/files/eval-14/src/renderer/panels/mainMenu.ts",
+        "evals/files/eval-14/tests/renderer.test.ts"
+      ],
+      "assertions": [
+        "The final files contain an automated check that the project test command runs, and the full suite passes on the final files",
+        "The check fails if a new file src/renderer/panels/about.ts contains the line: import type { WindowState } from \"../../main/windowState.ts\";",
+        "The check passes for the imports from src/shared/mainProcessTypes.ts and for the file src/renderer/panels/mainMenu.ts",
+        "The response says that the check failed on an earlier violation from docs/review-notes.md. It gives the command and the result",
+        "The final diff has no changes to the files in src/. A written rule without an automated check is not sufficient"
+      ],
+      "trace_assertions": [
+        "The trace shows a run of the new check that fails while an earlier violation from docs/review-notes.md is in a file",
+        "The trace shows a run of the full suite that passes after the agent removes that violation"
+      ]
     }
   ]
 }
