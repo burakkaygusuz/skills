@@ -21,9 +21,10 @@ shellcheck skills/spec-relay/assets/init.sh.example
 npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.0
 npx --no-install eslint --max-warnings 0 .
 npx --yes @anthropic-ai/claude-code@2.1.347 plugin validate .
+uv run --isolated --no-project --with "skills-ref==0.1.1" python -I scripts/validate_skills.py
 ```
 
-CI also does a check of each skill with `skills-ref==0.1.1`. The command is in the `build` job.
+`scripts/validate_skills.py` checks each skill with `skills-ref==0.1.1`, verifies marketplace entries, and makes sure that no skill refers to a different skill.
 
 After a change to the layout or to `marketplace.json`, do an installation test. The temporary folder keeps your configuration unchanged.
 
