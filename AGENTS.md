@@ -35,6 +35,15 @@ claude plugin details spec-relay@burakkaygusuz-skills  # must show one skill
 npx skills add "$PWD" --list                           # must show each skill
 ```
 
+Codex reads the same `marketplace.json`. Do the same test with Codex.
+
+```bash
+export CODEX_HOME=$(mktemp -d)
+codex plugin marketplace add "$PWD"
+codex plugin add spec-relay@burakkaygusuz-skills
+cat "$CODEX_HOME/plugins/cache/burakkaygusuz-skills/spec-relay/local/.codex-plugin/plugin.json"  # must show one skill path
+```
+
 ## Rules
 
 - Write all skill text in ASD-STE100 Simplified Technical English. Use active voice. Give one instruction in each sentence. Use a maximum of 20 words for an instruction and 25 words for a description.
