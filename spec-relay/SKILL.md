@@ -2,6 +2,8 @@
 name: spec-relay
 description: >-
   Build an application or a large set of features from a specification across agent sessions. Each session continues the work from the previous session. Verify each feature with an end-to-end test. Use this skill to build an application from a specification or PRD. Also use it to make a feature list with status flags. Use it to continue or complete open features. Example requests include "keep building", "next feature", and "pick up where the last session stopped". A feature_list.json from this skill is a signal only when the user asks to continue, build, or complete the work. Do not use this skill for single changes, bug fixes, refactors, reviews, or plans in ordinary repositories.
+license: MIT
+compatibility: Requires Python 3. Git is optional.
 ---
 # Spec Relay
 
