@@ -41,5 +41,5 @@
 ## Blockers and risks
 - **Blockers:** <none or issues that stop work or verification in scope>
 - **Open risks:** <out-of-scope issues, earlier failures shown in the baseline, or residual risks>
-- **Raw error logs (on escalation):** <none or raw logs>
+- **Error evidence on escalation:** <exact relevant error output after redaction, or none>
 - **Next steps:** <follow-up actions, including proposed AGENTS.md, skill, or regression-test updates for problems that the process repeatedly misses>
