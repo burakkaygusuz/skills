@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/burakkaygusuz/skills/compare/v1.1.0...v1.2.0) (2026-12-16)
+
+
+### Features
+
+* **skills:** harden audit boundaries, descriptions, and CI validation ([#6](https://github.com/burakkaygusuz/skills/issues/6)) ([ba9e08d](https://github.com/burakkaygusuz/skills/commit/ba9e08d7ef6a09584d9be949a97cf893f5fd1a1d))
+
 ## [1.1.0](https://github.com/burakkaygusuz/skills/compare/v1.0.0...v1.1.0) (2026-12-15)
 
 
