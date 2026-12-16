@@ -32,7 +32,7 @@ For UI or stateful changes, verify post-action persistence rather than surface U
 
 Run focused checks first. Then run the required broader checks.
 
-If a check fails, follow these steps:
+For read-only tasks, report failures without editing files. For failed checks in implementation modes, follow these steps:
 
 1. Record the error.
 2. Isolate the root cause.
@@ -44,7 +44,7 @@ If a check fails, follow these steps:
 
 When a problem repeats, prefer an architectural boundary, lint rule, or structural test over a prose rule. Confirm that the new check fails on a past or synthetic violation. Restore the file before you finish. If you update `AGENTS.md`, domain skills, or automated checks, add a regression test.
 
-Follow the shared retry budget and raw log rules in `Corrective loop and retry budget` in SKILL.md.
+Follow the retry budget and redaction rules in SKILL.md. Quote exact commands and failure lines after redaction. Do not paraphrase them.
 
 To get a `PASS` result, do not:
 

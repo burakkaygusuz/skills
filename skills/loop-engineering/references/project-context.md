@@ -13,8 +13,10 @@ For long or multi-session tasks, record a short task summary with these fields:
 - Decisions
 - Next action
 
-For any baseline failure, quote the exact decisive error line word for word. Do not paraphrase it. If the test name and `file:line` are available, include them.
+Before you record evidence, replace secrets and unnecessary personal data with placeholders. For baseline failures, quote the decisive line exactly after redaction. Do not paraphrase it. Include the test name and `file:line` when available.
 
-For long or multi-session tasks, keep this task list on disk. Follow the current memory or progress format of the project. If the project has none, use an authorized plan file. Update the record after each important step, failed attempt, or transfer to a new session. Update the record before a session context reset can occur. If the mode or user does not allow disk writes, keep the task context in the current session.
+In writable implementation modes, save the record in the project progress format. If the project has no format, use an authorized plan file. If the user or mode does not permit writes, keep the record in the session.
 
-Do not save secrets or unnecessary personal data. Do not create a separate documentation system only to satisfy this skill.
+Update the record after each important step, failed attempt, or handoff. Update it before a context reset.
+
+Do not create a separate documentation system only to satisfy this skill.

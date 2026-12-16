@@ -39,15 +39,60 @@ def format_error(
 
 
 def check_marketplace(manifests: list[Path], catalog: Path) -> list[Error]:
-    data = json.loads(catalog.read_text(encoding="utf-8"))
-    listed_paths: list[str] = [
-        path for plugin in data["plugins"] for path in plugin["skills"]
-    ]
+    try:
+        data = json.loads(catalog.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return [(catalog, None, f"Cannot read the marketplace file: {exc}.")]
+    except json.JSONDecodeError as exc:
+        return [
+            (
+                catalog,
+                exc.lineno,
+                f"Fix the invalid JSON in the marketplace file: {exc.msg}.",
+            )
+        ]
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    if not isinstance(plugins, list):
+        return [(catalog, None, "Add a 'plugins' list to the marketplace file.")]
     expected = {f"./skills/{manifest.parent.name}" for manifest in manifests}
+    errors: list[Error] = []
+    listed_paths: list[str] = []
+    for plugin in plugins:
+        if not isinstance(plugin, dict):
+            errors.append((catalog, None, "Use an object for each plugin entry."))
+            continue
+        name = plugin.get("name")
+        skills = plugin.get("skills")
+        has_name = isinstance(name, str) and bool(name.strip())
+        label = f"the plugin '{name}'" if has_name else "each plugin"
+        if not has_name:
+            errors.append((catalog, None, "Add a string 'name' to each plugin entry."))
+        if not isinstance(skills, list):
+            errors.append((catalog, None, f"Add a 'skills' list to {label}."))
+            continue
+        listed_paths += [path for path in skills if isinstance(path, str)]
+        if len(skills) != 1:
+            errors.append((catalog, None, f"List exactly one skill in {label}."))
+        elif not isinstance(skills[0], str):
+            errors.append((catalog, None, f"Use a string skill path in {label}."))
+        elif has_name and skills[0] != f"./skills/{name}":
+            if skills[0] in expected:
+                skill = skills[0].rsplit("/", 1)[-1]
+                errors.append(
+                    (catalog, None, f"Rename the plugin '{name}' to '{skill}'.")
+                )
+            else:
+                errors.append(
+                    (
+                        catalog,
+                        None,
+                        f"Set the skill path in the plugin '{name}' to './skills/{name}'.",
+                    )
+                )
     listed = set(listed_paths)
     counts = Counter(listed_paths)
 
-    errors: list[Error] = [
+    errors += [
         (catalog, None, f"Remove the duplicate entry for {path}.")
         for path in sorted(p for p, count in counts.items() if count > 1)
     ]
@@ -67,7 +112,7 @@ def check_independence(skills_dir: Path, names: list[str]) -> list[Error]:
     errors: list[Error] = []
     for name in sorted_names:
         others = [
-            re.escape(other).replace(r"\-", "[-_ ]")
+            re.escape(other).replace(r"\-", "[-_ ]*")
             for other in sorted_names
             if other != name
         ]

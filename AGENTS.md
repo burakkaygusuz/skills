@@ -22,6 +22,7 @@ npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10.0.1 globals
 npx --no-install eslint --max-warnings 0 .
 npx --yes @anthropic-ai/claude-code@2.1.347 plugin validate .
 uv run --isolated --no-project --with "skills-ref==0.1.1" python -I scripts/validate_skills.py
+python3 -m unittest discover -s tests -v
 ```
 
 `scripts/validate_skills.py` checks each skill with `skills-ref==0.1.1`, verifies marketplace entries, and makes sure that no skill refers to a different skill.
@@ -60,7 +61,7 @@ cat "$CODEX_HOME/plugins/cache/burakkaygusuz-skills/spec-relay/local/.codex-plug
 - The package loop is in `ci.yml` and in `release.yml`. Keep the two loops the same.
 - Each ZIP file must have the skill folder at its root. The Claude apps reject other layouts.
 - CI does not run on the release pull request, because the workflow token opens it.
-- Dependabot updates the actions in `uses:` lines. Update the versions in `run:` lines and the `docker://` digest manually.
+- Dependabot updates the actions in `uses:` lines. Update the versions and checksums in `run:` lines manually.
 
 ## Evals
 
