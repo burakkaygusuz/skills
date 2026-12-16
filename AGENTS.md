@@ -61,7 +61,7 @@ cat "$CODEX_HOME/plugins/cache/burakkaygusuz-skills/spec-relay/local/.codex-plug
 - The package loop is in `ci.yml` and in `release.yml`. Keep the two loops the same.
 - Each ZIP file must have the skill folder at its root. The Claude apps reject other layouts.
 - CI does not run on the release pull request, because the workflow token opens it.
-- Dependabot updates the actions in `uses:` lines. Update the versions in `run:` lines and the `docker://` digest manually.
+- Dependabot updates the actions in `uses:` lines. Update the versions and checksums in `run:` lines manually.
 
 ## Evals
 
