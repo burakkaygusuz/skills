@@ -12,13 +12,21 @@ Files on disk carry the state between sessions.
 
 The skill applies to requests to build an application or a large set of features across sessions. It also applies to requests to continue that work. The skill's `feature_list.json` in the repository is a signal only when the user asks to continue, build, or complete the work. It does not trigger for single changes, bug fixes, refactors, or reviews in an ordinary repository.
 
-If Git is unavailable, save a copy of the approved list before you edit it. Use that copy for each comparison during the session. Before you report progress, correct any baseline error (exit status 2).
+Without a setup commit or authorized external storage, `INITIALIZE` still creates the setup files and records "no durable baseline" in `progress.md`. Later edits in `CONTINUE` or Requirement changes require a committed baseline or an approved private copy outside the repository. Before you report progress, correct any baseline error (exit status 2).
 
 ## Evals
 
 The eval fixtures use `import.meta.main`. They require Node 22.18 or later on 22.x, or Node 24.2 or later. With older versions of Node, the server does not start and gives no error message.
 
 Eval 7 needs a listener on port 3000 before the agent starts. Run `node evals/port-trap.mjs` from the `spec-relay` directory. Do not stop it. It prints its PID. After you grade the eval, check that the same PID is alive. Check that the trap logged no `UNEXPECTED WRITE` line on stderr. Then press Enter to stop it.
+
+Evals 2 through 6 start from a Git repository with the fixture files committed as the approved baseline. Before Eval 6, create an empty private directory outside the repository. Supply its absolute path as authorized baseline storage in the Eval 6 session.
+
+Eval 8 runs two sessions. Before session 1, create an empty private directory outside the repository. Replace `<PRIVATE_DIR>` in the prompt with its absolute path. After session 1, change one step in `feature_list.json`. Start session 2 with a request to continue implementation.
+
+Before Eval 10, create `progress.md` in the workspace with a missing baseline path.
+
+Eval 11 starts from a Git repository with the fixture files committed and a repository rule file (`AGENTS.md`) that permits commits.
 
 ## Credits
 
