@@ -12,7 +12,7 @@ This repository contains agent skills in the [Agent Skills](https://agentskills.
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these commands. Run them before you complete a change.
+Run these checks before you complete a change. Use the tool versions pinned in `.github/workflows/ci.yml`.
 
 ```bash
 ruff check && ruff format --check
@@ -21,11 +21,14 @@ shellcheck skills/spec-relay/assets/init.sh.example
 npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.0
 npx --no-install eslint --max-warnings 0 .
 npx --yes @anthropic-ai/claude-code@2.1.347 plugin validate .
+actionlint
 uv run --isolated --no-project --with "skills-ref==0.1.1" python -I scripts/validate_skills.py
 python3 -m unittest discover -s tests -v
 ```
 
 `scripts/validate_skills.py` checks each skill with `skills-ref==0.1.1`, verifies marketplace entries, and makes sure that no skill refers to a different skill.
+
+For workflow or package changes, run `python3 scripts/package_skills.py` in a disposable checkout. Inspect the ZIP files in `dist/`.
 
 After a change to the layout or to `marketplace.json`, do an installation test. The temporary folder keeps your configuration unchanged.
 
@@ -55,13 +58,15 @@ cat "$CODEX_HOME/plugins/cache/burakkaygusuz-skills/spec-relay/local/.codex-plug
 
 ## Releases
 
-- `.github/workflows/release.yml` runs release-please. It reads the Conventional Commits on `main` and keeps a release pull request open.
-- Merge the release pull request to make the tag and the GitHub Release. The workflow then attaches one signed ZIP file for each skill.
-- Do not change `CHANGELOG.md` or `version.txt`. release-please writes them.
-- The package loop is in `ci.yml` and in `release.yml`. Keep the two loops the same.
+- After lint, tests, and the build pass on `main`, CI calls `.github/workflows/release.yml`.
+- release-please reads Conventional Commits and maintains the release pull request. It reads the current version from the Git tags.
+- After the release pull request merges, release-please makes the tag and the GitHub Release.
+- The publish job packages the skills from the tag and attests the ZIP files. It then attaches them to the release.
+- If the publish job fails, use "Re-run failed jobs". Do not use "Re-run all jobs", because release-please does not report the same release again.
+- Do not change `CHANGELOG.md`. release-please writes it.
 - Each ZIP file must have the skill folder at its root. The Claude apps reject other layouts.
-- CI does not run on the release pull request, because the workflow token opens it.
-- Dependabot updates the actions in `uses:` lines. Update the versions and checksums in `run:` lines manually.
+- Release pull requests opened with the workflow token require approval before their CI runs start.
+- Dependabot updates the action pins in `uses:` lines. Update tool pins manually.
 
 ## Evals
 
