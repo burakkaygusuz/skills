@@ -14,6 +14,7 @@ import argparse
 import json
 import subprocess
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
@@ -22,14 +23,54 @@ def die(message):
     sys.exit(2)
 
 
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate key {key!r}")
+        obj[key] = value
+    return obj
+
+
+def reject_constant(value):
+    raise ValueError(f"invalid constant {value}")
+
+
+def check_unicode(data):
+    pending = [data]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending.extend(value)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, str):
+            value.encode("utf-8")
+
+
 def load(text, name):
     try:
-        data = json.loads(text)
-    except json.JSONDecodeError as e:
+        data = json.loads(
+            text,
+            object_pairs_hook=unique_object,
+            parse_constant=reject_constant,
+            parse_float=Decimal,
+        )
+        check_unicode(data)
+        return data
+    except UnicodeEncodeError as e:
+        raise ValueError(f"{name} is not valid JSON: isolated UTF-16 surrogate") from e
+    except ValueError as e:
         raise ValueError(f"{name} is not valid JSON: {e}") from e
+    except InvalidOperation as e:
+        raise ValueError(f"{name} contains a number outside the supported range") from e
     except RecursionError as e:
         raise ValueError(f"{name} is nested too deeply") from e
-    return data
+
+
+def is_nonblank_string(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 def schema_errors(entries):
@@ -43,28 +84,41 @@ def schema_errors(entries):
             errors.append(f"entry {i}: not an object")
             continue
         for key in ("category", "description"):
-            if not isinstance(e.get(key), str):
-                errors.append(f"entry {i}: {key} must be a string")
+            if not is_nonblank_string(e.get(key)):
+                errors.append(f"entry {i}: {key} must be a non-blank string")
         steps = e.get("steps")
         if not (
-            isinstance(steps, list) and steps and all(isinstance(s, str) for s in steps)
+            isinstance(steps, list) and steps and all(map(is_nonblank_string, steps))
         ):
-            errors.append(f"entry {i}: steps must be a non-empty array of strings")
+            errors.append(
+                f"entry {i}: steps must be a non-empty array of non-blank strings"
+            )
         if not isinstance(e.get("passes"), bool):
             errors.append(f"entry {i}: passes must be true or false")
     return errors
 
 
+def comparable(value):
+    if isinstance(value, dict):
+        return {key: comparable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [comparable(item) for item in value]
+    # Python otherwise considers some distinct JSON scalar types equal.
+    return type(value), value
+
+
 def fixed(entry):
-    return {k: v for k, v in entry.items() if k != "passes"}
+    return comparable({k: v for k, v in entry.items() if k != "passes"})
 
 
 def change_errors(old, new):
+    old_fixed = [fixed(e) for e in old]
+    new_fixed = [fixed(e) for e in new]
     errors = []
     if len(new) < len(old):
         kept, j = set(), 0
-        for i, e in enumerate(old):
-            if j < len(new) and fixed(e) == fixed(new[j]):
+        for i, e in enumerate(old_fixed):
+            if j < len(new) and e == new_fixed[j]:
                 kept.add(i)
                 j += 1
         if j == len(new):
@@ -80,8 +134,8 @@ def change_errors(old, new):
         ]
     if len(new) > len(old):
         kept, j = set(), 0
-        for i, e in enumerate(new):
-            if j < len(old) and fixed(e) == fixed(old[j]):
+        for i, e in enumerate(new_fixed):
+            if j < len(old) and e == old_fixed[j]:
                 kept.add(i)
                 j += 1
         if j == len(old):
@@ -95,11 +149,10 @@ def change_errors(old, new):
             for i, e in enumerate(new)
             if i >= len(old)
         ]
-    old_fixed = [fixed(e) for e in old]
-    for i, n in enumerate(new[: len(old)]):
-        if fixed(n) != old_fixed[i]:
-            kind = "reordered" if fixed(n) in old_fixed else "edited"
-            errors.append(f"{kind} entry {i}: {n.get('description')}")
+    for i, (before, after) in enumerate(zip(old_fixed, new_fixed)):
+        if before != after:
+            kind = "reordered" if after in old_fixed else "edited"
+            errors.append(f"{kind} entry {i}: {new[i].get('description')}")
     return errors
 
 
@@ -112,7 +165,13 @@ def baseline(args):
     if not args.base or args.base.startswith("-") or ":" in args.base:
         raise ValueError("expected a git revision")
     git = subprocess.run(
-        ["git", "cat-file", "blob", f"{args.base}:./{args.list.name}"],
+        [
+            "git",
+            "--no-replace-objects",
+            "cat-file",
+            "blob",
+            f"{args.base}:./{args.list.name}",
+        ],
         check=False,
         cwd=args.list.parent,
         capture_output=True,
