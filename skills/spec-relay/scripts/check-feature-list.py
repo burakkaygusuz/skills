@@ -12,6 +12,8 @@ Examples:
 
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 from decimal import Decimal, InvalidOperation
@@ -156,6 +158,22 @@ def change_errors(old, new):
     return errors
 
 
+def find_git(project):
+    # Windows searches the current directory before PATH. The project is untrusted.
+    git = shutil.which("git")
+    if git is None:
+        raise ValueError("Git is not available. Use --base-file PATH.")
+    if not os.path.isabs(git) or any(
+        Path(git).resolve().is_relative_to(root.resolve())
+        for root in (Path.cwd(), project)
+    ):
+        raise ValueError(
+            f"{git} is not a trusted Git program."
+            " Remove project directories from PATH or use --base-file PATH."
+        )
+    return git
+
+
 def baseline(args):
     if args.base_file is not None:
         if args.list.samefile(args.base_file):
@@ -166,14 +184,18 @@ def baseline(args):
         raise ValueError("expected a git revision")
     git = subprocess.run(
         [
-            "git",
+            find_git(args.list.parent),
             "--no-replace-objects",
+            "-c",
+            "safe.bareRepository=explicit",
             "cat-file",
             "blob",
             f"{args.base}:./{args.list.name}",
         ],
         check=False,
         cwd=args.list.parent,
+        # A fetch of a missing object can start programs from the repository config.
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
         capture_output=True,
         encoding="utf-8",
     )

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -336,6 +337,60 @@ class CheckFeatureListTests(unittest.TestCase):
         result = self.check_list("--base", pinned)
         self.assert_result(result, 2, "duplicate key 'x'")
         self.assertIn("error: baseline:", result.stderr)
+
+    def plant(self, path: Path) -> Path:
+        """Write a program that leaves a marker when it runs."""
+        path.parent.mkdir(exist_ok=True)
+        marker = self.root / "planted-program-ran"
+        path.write_text(f"#!/bin/sh\n: > '{marker}'\nexit 1\n", encoding="utf-8")
+        path.chmod(0o755)
+        return marker
+
+    @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
+    def test_git_program_from_the_project_is_not_run(self) -> None:
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        path = self.env["PATH"]
+        marker = self.plant(self.root / "bin" / "git")
+        self.plant(self.root / "git")
+        for directory in (".", "bin", str(self.root / "bin")):
+            with self.subTest(directory=directory):
+                self.env["PATH"] = os.pathsep.join((directory, path))
+                result = self.check_list()
+                self.assertFalse(marker.exists())
+                self.assert_result(result, 2, "is not a trusted Git program")
+
+    def test_missing_git_program_is_an_input_error(self) -> None:
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        self.env["PATH"] = str(self.root / "empty")
+        self.assert_result(self.check_list(), 2, "Git is not available")
+
+    @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
+    def test_repository_config_cannot_start_a_program(self) -> None:
+        self.git("init", "--quiet", "--template=")
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        pinned = self.git_revision()
+        blob = self.git("rev-parse", f"{pinned}:{self.current.name}")
+        (self.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        program = self.root / "upload-pack"
+        marker = self.plant(program)
+        for key, value in {
+            "core.repositoryFormatVersion": "1",
+            "extensions.partialClone": "origin",
+            "remote.origin.promisor": "true",
+            "remote.origin.url": str(self.root),
+            "remote.origin.uploadpack": str(program),
+        }.items():
+            self.git("config", key, value)
+        embedded = self.root / "embedded"
+        shutil.copytree(self.root / ".git", embedded)
+        shutil.copy(self.current, embedded)
+        self.git("config", "--file", "embedded/config", "core.worktree", str(embedded))
+        for path in (self.current, embedded / self.current.name):
+            with self.subTest(path=path.relative_to(self.root)):
+                marker.unlink(missing_ok=True)
+                result = self.check_list("--list", str(path), "--base", pinned)
+                self.assertFalse(marker.exists())
+                self.assert_result(result, 2, "Use --base-file PATH")
 
 
 if __name__ == "__main__":
