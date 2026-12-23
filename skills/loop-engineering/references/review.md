@@ -1,60 +1,34 @@
 # Review checklist
 
-Review the changes in the diff.
+Check the applicable areas in the diff.
 
-Where they apply, check these areas:
-
-- Requirements and edge cases
-- Error handling
-- Compatibility
-- Architectural boundaries
-- Complexity and maintainability
-- Authentication and authorization
-- Injection and secret exposure
-- Privacy
-- Resource use
-- Concurrency and data integrity
-- UX, accessibility, and load or error states
-- Visual layout and rendered output for UI changes
+- Requirements, edge cases, error handling, and compatibility
+- Architectural boundaries, complexity, and maintainability
+- Authentication, authorization, injection, secret exposure, and privacy
+- Resource use, concurrency, and data integrity
+- UX, accessibility, and loading or error states
+- Rendered layout, visibility, and interaction states for UI changes
 - Documentation and usage updates
 
-For UI changes, capture screenshots or video. Inspect the layout, visibility, and interaction states.
+Capture screenshots or video for UI changes.
 
-For each finding, include these details:
+For each finding, give severity, scope, location when available, evidence, impact, and a targeted fix. Include the resolution if you applied a fix. Explain each approval blocker.
 
-- Severity
-- Scope tag (`in-scope` or `out-of-scope`)
-- File and location (if they are available)
-- Evidence
-- Impact
-- Targeted fix (and the resolution, if you applied a fix)
+- `CRITICAL` for severe security defects, data loss, or system failure
+- `HIGH` for major correctness, security, or reliability defects
+- `MEDIUM` for moderate weaknesses that do not block approval
+- `LOW` for minor improvements
 
-Example format:
+Example finding
 
-- `[HIGH] [in-scope] src/reserve.ts:58 — The stock check lacks a lock | Orders oversell stock | Lock the stock update.`
+- `[HIGH] [in-scope] src/reserve.ts:58` The stock check lacks a lock. Concurrent orders can oversell stock. Lock the stock update.
 
-Assign severity with these definitions:
+Give an independent reviewer these inputs.
 
-- `CRITICAL`: Use this level for a severe security defect, data loss, or system failure.
-- `HIGH`: Use this level for a major correctness, security, or reliability defect.
-- `MEDIUM`: Use this level for a moderate weakness that does not block approval.
-- `LOW`: Use this level for a minor improvement.
-
-Severity depends on context. Explain any decision that blocks approval. Do not invent findings only to fill categories.
-
-Do not give an independent reviewer the author’s internal reasoning trace. Give the reviewer these items:
-
-- Task description
-- Acceptance criteria
-- Repository engineering standards (such as `AGENTS.md` or style guides)
-- Actual diff and access to surrounding files
+- Task and acceptance criteria
+- Repository engineering standards
+- Actual diff and relevant surrounding files
 - Validation evidence
-- Rendered screenshots or video (for UI changes)
+- Rendered screenshots or video for UI changes
 
-To avoid approval bias, do not tell the reviewer to approve the changes.
-
-Label the review type accurately:
-
-- Use `Independent review` when a separate reviewer inspects your edits.
-
-After you correct the problems, run the Phase 2 checks again. Review all changes again. Tests that pass give only part of the evidence that the code is correct.
+Keep the author's internal reasoning private. Ask for findings without suggesting approval. Base findings on evidence. Inspect the diff and edge cases even if the tests pass.
