@@ -49,6 +49,23 @@ Each [release](https://github.com/burakkaygusuz/skills/releases) has one ZIP fil
 
 The two skills need a code repository and a shell. The Claude apps and the Claude API do not give access to a local repository.
 
+## Evaluation
+
+Run the offline test suite or list the smoke cases without making model calls.
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 scripts/run_evals.py --list
+```
+
+Run selected smoke cases with an authenticated Codex CLI and the [fixture Node version](AGENTS.md#evals). Pass `--model` to select a model. Omit case IDs to run all listed cases. Live runs use model capacity and may incur charges.
+
+```bash
+python3 scripts/run_evals.py --live --model gpt-6.2-sol loop-engineering:3 spec-relay:9
+```
+
+Each case runs in a disposable workspace. Agent commands have limited filesystem access and no network access. The runner checks selected file contents, command results, trace order, and response evidence. It accepts direct checks and recognized setup sequences for exit-status evidence. It marks unsupported command wrappers as unverified and prints verdicts without raw traces or prompts. These smoke checks cover a subset of the existing evals. The Loop Engineering README describes the repeated, blind A/B procedure. The Spec Relay README describes its fixture setup. [Loop Engineering evaluation](skills/loop-engineering/README.md#evaluation), [Spec Relay evals](skills/spec-relay/README.md#evals)
+
 ## License
 
 [MIT](LICENSE)
