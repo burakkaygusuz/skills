@@ -1,55 +1,38 @@
 # Score and harness evaluation
 
-The hard gates, `Regression status`, and delivery status rules are in Phases 4 and 5 of SKILL.md.
+## Optional score
 
-## Optional summary score
+Report a score from 0 to 100 only when the user asks. If an independent reviewer gives a score, report it. If the user gives a target, state whether the score meets it.
 
-The optional summary score from 0 to 100 gives an estimate.
+| Dimension | Weight |
+|---|---:|
+| Correctness | 25 |
+| Reliability and tests | 20 |
+| Security | 15 |
+| Maintainability | 15 |
+| Architecture | 10 |
+| Performance | 10 |
+| Documentation and usability | 5 |
 
-If an independent reviewer assigns a score, report it. If the user sets a numeric target, report whether the score meets that target.
+Rate each applicable dimension from 0 to 10 with evidence.
 
-When you calculate a score, use these default weights:
+- 0 means the evidence confirms complete failure.
+- 5 means the evidence identifies major defects.
+- 8 means the work meets most expectations with minor gaps.
+- 10 means the evidence confirms all defined checks pass.
 
-- Correctness: 25
-- Reliability and tests: 20
-- Security: 15
-- Maintainability: 15
-- Architecture: 10
-- Performance: 10
-- Documentation and usability: 5
+Explain intermediate ratings. Mark missing evidence `NOT VERIFIED`. Mark irrelevant dimensions `NOT APPLICABLE`. Explain each exclusion.
 
-Rate each applicable dimension from 0 to 10 with evidence:
+If all applicable dimensions have evidence, calculate `score = 100 * sum(weight * rating / 10) / sum(applicable weights)`. If any applicable dimension lacks evidence, report `INCOMPLETE`. Include verified weight coverage if useful.
 
-- 0: Evidence proves a complete failure.
-- 5: Evidence shows major defects.
-- 8: The work meets most expectations with minor gaps.
-- 10: Strong evidence confirms that all defined checks pass.
-
-Explain any intermediate rating. If evidence is not available, mark the dimension `NOT VERIFIED`. Mark any irrelevant dimension `NOT APPLICABLE`. Explain why you excluded it.
-
-Report the overall optional score with one of these values:
-
-- `<0-100>`: If every applicable dimension has verified evidence, report the numeric score. Calculate `score = 100 * sum(weight * rating / 10) / sum(applicable weights)`.
-- `INCOMPLETE`: If the user requests a score and an applicable dimension has a status of `NOT VERIFIED`, report `INCOMPLETE`. Optionally, report the verified weight coverage.
-
-If you omit the optional score, do not put it in the reply.
-
-Select the final delivery status with the rules in Phase 5 of SKILL.md.
+Use the status rules in SKILL.md for delivery. Keep the score independent of delivery status.
 
 ## Harness and trace evaluation
 
-The hard gates check one task. When a task edits `AGENTS.md`, skills, prompts, MCP configs, or harness code, check it across many tasks.
+Check changes to agent instructions, skills, prompts, MCP configurations, and harness code across multiple tasks.
 
-If the external evaluation tools are available, use these two types of checks for possible regressions across multiple tasks:
-
-1. **Macro end-to-end benchmarks:** Run repository test suites in containers (for example, `Terminal-Bench` or `DeepSWE`). Measure the rate of successful results across unrelated tasks.
-2. **Fast behavioral trace evaluations:** Use deterministic checks like those in `pytest` on session tool-call traces. Use the results to find the cause of a change in behavior. For example, check whether the agent asked clarifying questions on an ambiguous prompt. Also check whether it ran tests before it finished.
-
-Check these harness dimensions:
-
-- Tool use
-- Execution trajectories
-- Multi-turn memory
-- Multi-agent handoffs
-
-If benchmark suites are unavailable locally, run local evals and trace checks. Record absent benchmark suites as `NOT RUN`. Limit regression claims to the scope of the checks that ran.
+- Run end-to-end benchmark tasks in containers when external suites are available. Examples include `Terminal-Bench` and `DeepSWE`. Measure successful outcomes across unrelated tasks.
+- Check tool-call traces with deterministic rules, for example in `pytest`. Examples include a scope question for ambiguous work or a test run before delivery.
+- Cover tool use, execution sequences, multi-turn memory, and agent handoffs.
+- If benchmark suites are unavailable, run local evals and trace checks. Report absent suites as `NOT RUN`.
+- Limit regression claims to the checks that ran.
