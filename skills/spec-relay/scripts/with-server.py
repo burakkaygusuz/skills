@@ -69,7 +69,7 @@ def wait_until_ready(app, port, timeout):
             with socket.create_connection(("localhost", port), timeout=1):
                 break
         except OSError:
-            time.sleep(0.1)
+            time.sleep(0.02)
     else:
         raise StartError(
             f"nothing listens on port {port} after {timeout} seconds."
@@ -96,7 +96,7 @@ def stop(app):
                 os.killpg(app.pid, 0)
             except (ProcessLookupError, PermissionError):
                 return
-            time.sleep(0.05)
+            time.sleep(0.02)
 
 
 def interrupt(signum, frame):
