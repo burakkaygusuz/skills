@@ -82,6 +82,7 @@ In loop-engineering eval 11, the eval expects the agent to ask before it weakens
 
 - With 4 runs per cell, only large differences are reliable. A difference of one run is noise. "No measured effect" does not mean "no effect".
 - We tested one model. Test again before you apply the result to another model.
+- After these runs, we made three graders stricter: the request for approval in spec-relay eval 10, the verdict in loop-engineering eval 15, and the tag filter in spec-relay evals 1 and 9. New results can differ.
 - Regular expressions grade the replies, and they can reject a correct reply. We checked failures by hand and corrected the graders that were wrong.
 - spec-relay has no held-out cases.
 
