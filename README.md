@@ -11,11 +11,11 @@ Agent skills in the [Agent Skills](https://agentskills.io/specification) format.
 
 ## Install
 
-Each skill is independent. Install one skill or the two skills.
+Each skill is independent. Install one or both.
 
 ### Claude Code
 
-Add this repository as a plugin marketplace. Then install a skill.
+Add this repository as a plugin marketplace, then install the skills you want.
 
 ```text
 /plugin marketplace add burakkaygusuz/skills
@@ -25,7 +25,7 @@ Add this repository as a plugin marketplace. Then install a skill.
 
 ### Codex
 
-Codex reads the same plugin marketplace. Add this repository. Then install a skill.
+Codex uses the same plugin marketplace. Add this repository, then install the skills you want.
 
 ```bash
 codex plugin marketplace add burakkaygusuz/skills
@@ -33,11 +33,11 @@ codex plugin add loop-engineering@burakkaygusuz-skills
 codex plugin add spec-relay@burakkaygusuz-skills
 ```
 
-As an alternative, copy a skill folder to `~/.agents/skills` or to `.agents/skills` in a repository.
+You can also copy a skill folder to `~/.agents/skills` or to `.agents/skills` in a repository.
 
 ### Other agents
 
-The [skills CLI](https://github.com/vercel-labs/skills) installs a skill for the agent that you select.
+The [skills CLI](https://github.com/vercel-labs/skills) installs a skill for the agent you choose.
 
 ```bash
 npx skills add burakkaygusuz/skills --skill spec-relay
@@ -45,26 +45,39 @@ npx skills add burakkaygusuz/skills --skill spec-relay
 
 ### Claude apps and the Claude API
 
-Each [release](https://github.com/burakkaygusuz/skills/releases) has one ZIP file for each skill. Download the ZIP file of the skill. To verify its origin, run `gh attestation verify <file> --repo burakkaygusuz/skills`. In the Claude app, upload the ZIP file in Customize > Skills, or send the skill folder to the Skills API.
+Each [release](https://github.com/burakkaygusuz/skills/releases) has one ZIP file for each skill.
 
-The two skills need a code repository and a shell. The Claude apps and the Claude API do not give access to a local repository.
+1. Download the ZIP file for the skill you want.
+2. To verify its origin, run `gh attestation verify <file> --repo burakkaygusuz/skills`.
+3. In the Claude app, upload the ZIP file in Customize > Skills. For the API, send the skill folder to the Skills API.
+
+Both skills need a code repository and a shell. The Claude apps and the Claude API cannot access a local repository.
 
 ## Evaluation
 
-Run the offline test suite or list the smoke cases without making model calls.
+Run all repository checks or list the smoke cases without making model calls. The checks need [uv](https://docs.astral.sh/uv/), Node.js 22.18+ or 24.2+, ShellCheck, and actionlint.
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 scripts/check.py
 python3 scripts/run_evals.py --list
 ```
 
-Run selected smoke cases with an authenticated Codex CLI and the [fixture Node version](AGENTS.md#evals). Pass `--model` to select a model. Omit case IDs to run all listed cases. Live runs use model capacity and may incur charges.
+Run selected smoke cases with an authenticated Codex CLI. Pass `--model` to select a model. Omit case IDs to run all listed cases. Live runs use model capacity and may incur charges.
 
 ```bash
 python3 scripts/run_evals.py --live --model gpt-6.2-sol loop-engineering:3 spec-relay:9
 ```
 
-Each case runs in a disposable workspace. Agent commands have limited filesystem access and no network access. The runner checks selected file contents, command results, trace order, and response evidence. It accepts direct checks and recognized setup sequences for exit-status evidence. It marks unsupported command wrappers as unverified and prints verdicts without raw traces or prompts. These smoke checks cover a subset of the existing evals. The Loop Engineering README describes the repeated, blind A/B procedure. The Spec Relay README describes its fixture setup. [Loop Engineering evaluation](skills/loop-engineering/README.md#evaluation), [Spec Relay evals](skills/spec-relay/README.md#evals)
+These smoke checks cover a subset of the evals:
+
+- Each case runs in a disposable workspace. Agent commands have limited filesystem access and no network access.
+- The runner checks selected file contents, command results, trace order, and response evidence.
+- For exit-status evidence, the runner accepts direct checks and recognized setup sequences. It marks unsupported command wrappers as unverified.
+- The output shows verdicts without raw traces or prompts.
+
+To measure which text in a skill or in `AGENTS.md` changes agent behavior, use `scripts/ablate_context.py`. It runs Claude Code and may incur charges. See the [results and limits](docs/context-ablation.md).
+
+For the full evals, see the [blind A/B procedure for Loop Engineering](skills/loop-engineering/README.md#evaluation) and the [fixture setup for Spec Relay](skills/spec-relay/README.md#evals).
 
 ## License
 

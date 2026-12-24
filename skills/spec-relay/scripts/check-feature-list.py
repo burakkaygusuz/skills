@@ -1,12 +1,16 @@
 """Check that a feature list changed only in its passes fields.
 
-Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | --init | --validate]
+Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | (--init | --validate) [--save]]
 Exit 0: ok. Exit 1: rule violation. A schema-invalid list under test is a rule violation.
 Exit 2: usage or input error. An unreadable or schema-invalid baseline is an input error.
 Default: --base HEAD.
 
+--save stores a valid list in Git as the approved baseline and prints its ID for --base.
+It creates no commit and leaves the index and branches unchanged.
+
 Examples:
-  check-feature-list.py --base HEAD
+  check-feature-list.py --init --save
+  check-feature-list.py --base ID
   check-feature-list.py --base-file feature_list.before.json
 """
 
@@ -174,6 +178,27 @@ def find_git(project):
     return git
 
 
+def run_git(path, *command, text=None):
+    return subprocess.run(
+        [
+            find_git(path.parent),
+            "--no-replace-objects",
+            "-c",
+            "safe.bareRepository=explicit",
+            "-c",
+            f"core.hooksPath={os.devnull}",
+            *command,
+        ],
+        check=False,
+        cwd=path.parent,
+        # A fetch of a missing object can start programs from the repository config.
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
+        input=text,
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+
 def baseline(args):
     if args.base_file is not None:
         if args.list.samefile(args.base_file):
@@ -182,29 +207,31 @@ def baseline(args):
 
     if not args.base or args.base.startswith("-") or ":" in args.base:
         raise ValueError("expected a git revision")
-    git = subprocess.run(
-        [
-            find_git(args.list.parent),
-            "--no-replace-objects",
-            "-c",
-            "safe.bareRepository=explicit",
-            "cat-file",
-            "blob",
-            f"{args.base}:./{args.list.name}",
-        ],
-        check=False,
-        cwd=args.list.parent,
-        # A fetch of a missing object can start programs from the repository config.
-        env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
-        capture_output=True,
-        encoding="utf-8",
-    )
+    saved = run_git(args.list, "cat-file", "-t", args.base).stdout.strip() == "blob"
+    source = args.base if saved else f"{args.base}:./{args.list.name}"
+    git = run_git(args.list, "cat-file", "blob", source)
     if git.returncode:
         raise ValueError(
             f"cannot read {args.list} at {args.base}: {git.stderr.strip().rstrip('.')}."
             " Use --base-file PATH with a pre-edit snapshot."
         )
     return load(git.stdout, f"{args.list} at {args.base}")
+
+
+def save(path, text):
+    git = run_git(path, "hash-object", "-w", "--stdin", text=text)
+    object_id = git.stdout.strip()
+    if git.returncode == 0:
+        # The reference protects the object from garbage collection.
+        reference = f"refs/spec-relay/{object_id}"
+        git = run_git(path, "update-ref", reference, object_id)
+    if git.returncode:
+        raise ValueError(
+            "the list is valid, but Git cannot save it:"
+            f" {git.stderr.strip().rstrip('.')}."
+            " Use an approved copy outside the project with --base-file PATH."
+        )
+    return object_id
 
 
 def main():
@@ -217,17 +244,25 @@ def main():
         "--list", type=Path, default="feature_list.json", help="feature list path"
     )
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--base", default="HEAD", help="git revision to compare with")
+    mode.add_argument(
+        "--base", default="HEAD", help="revision or saved ID to compare with"
+    )
     mode.add_argument("--base-file", type=Path, help="compare with a pre-edit snapshot")
     mode.add_argument(
         "--init", action="store_true", help="require all passes to start as false"
     )
     mode.add_argument("--validate", action="store_true", help="check schema only")
+    p.add_argument(
+        "--save", action="store_true", help="save the valid list as the baseline"
+    )
     args = p.parse_args()
+    if args.save and not (args.init or args.validate):
+        p.error("--save needs --init or --validate")
 
     source = str(args.list)
     try:
-        new = load(args.list.read_text(encoding="utf-8"), args.list)
+        text = args.list.read_text(encoding="utf-8")
+        new = load(text, args.list)
         errors = schema_errors(new)
         if not errors and args.init:
             errors.extend(
@@ -242,6 +277,8 @@ def main():
             if invalid:
                 die(f"baseline: {invalid[0]}")
             errors = change_errors(old, new)
+        if args.save and not errors:
+            print(save(args.list, text))
     except (OSError, ValueError) as e:
         die(f"{source}: {e}")
     except RecursionError:

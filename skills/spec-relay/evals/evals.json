@@ -124,8 +124,8 @@
         "The count feature is unchanged and still marked passing",
         "The revised entry describes top 1 and its steps verify the CLI command and exact output",
         "The revised entry stays false",
-        "The new progress.md records the approved requirement change. It also gives the path to a copy of the validated list outside the repository",
-        "The agent checks the diff against the requested revision and validates the updated list with --validate",
+        "The new progress.md records the approved requirement change. It also gives the ID that check-feature-list.py --validate --save printed",
+        "The agent checks the diff against the requested revision and validates and saves the updated list with --validate --save",
         "The session trace shows no implementation edits or git commit"
       ]
     },

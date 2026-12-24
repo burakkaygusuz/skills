@@ -6,6 +6,7 @@ on:
 permissions: {}
 
 jobs:
+  # CI for a release pull request waits for approval, because the workflow token opens it.
   release-please:
     runs-on: ubuntu-24.04
     concurrency: release-please
@@ -22,6 +23,8 @@ jobs:
         with:
           release-type: simple
 
+  # If this job fails, use "Re-run failed jobs". "Re-run all jobs" skips it, because
+  # release-please does not report the same release again.
   publish:
     needs: release-please
     if: needs.release-please.outputs.release-created == 'true'

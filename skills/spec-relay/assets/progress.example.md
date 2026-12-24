@@ -5,15 +5,11 @@
 - Approved changes: none
 
 ## Baseline
-- Commit SHA: <sha>
-- Saved list path (if no commit): <path outside the repository>
+- ID: <ID from `--save`, or a commit SHA>
+- Saved list path (only without Git): <path outside the project>
 
 ## Startup
 - Startup unverified: yes (entry point does not exist yet)
-
-## Server processes
-- Started process: PID <pid>, start time <time>
-- Listener process: PID <pid>, start time <time>
 
 ## Regressions
 - <feature description>: failed the smoke test, `passes` set to `false`

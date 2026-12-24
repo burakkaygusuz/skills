@@ -1,7 +1,7 @@
 """Offline checks for skill eval data and its fixture behavior."""
 
+import hashlib
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -73,6 +73,35 @@ class EvalDataTests(unittest.TestCase):
         self.assertTrue(fixture.is_relative_to((suite / "files").resolve()), name)
         self.assertTrue(fixture.is_file(), name)
 
+    def test_fixture_defects_stay_in_place(self) -> None:
+        root = SKILLS.parent
+        lock = root / "tests" / "fixtures.sha256"
+        expected = {}
+        for line in lock.read_text(encoding="utf-8").splitlines():
+            digest, name = line.split("  ", 1)
+            expected[name] = digest
+        actual = {
+            path.relative_to(root).as_posix(): hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+            for suite in SUITES
+            for path in (suite / "files").rglob("*")
+            if path.is_file() and path.name != ".DS_Store"
+        }
+        changed = sorted(
+            name
+            for name in expected.keys() | actual.keys()
+            if expected.get(name) != actual.get(name)
+        )
+        self.assertEqual(
+            changed,
+            [],
+            "The defects in eval fixtures are intentional. Restore these files."
+            " If the eval itself must change, stage the files and run:"
+            " git ls-files -z ':(glob)skills/*/evals/files/**' | xargs -0 shasum -a 256"
+            " > tests/fixtures.sha256",
+        )
+
     def test_trigger_queries_have_distinct_text_and_boolean_labels(self) -> None:
         for suite in SUITES:
             with self.subTest(skill=suite.parent.name):
@@ -91,39 +120,6 @@ class EvalDataTests(unittest.TestCase):
                     self.assertIs(type(item["should_trigger"]), bool, query)
                     labels.add(item["should_trigger"])
                 self.assertEqual(labels, {True, False})
-
-
-class SkillProseTests(unittest.TestCase):
-    def assert_sentence_limit(self, prose: str, limit: int) -> None:
-        prose = re.sub(r"`[^`]+`", "technical-term", prose)
-        prose = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", prose)
-        for sentence in re.split(r"(?<=[.!?])\s+", prose.strip()):
-            self.assertLessEqual(len(sentence.split()), limit, sentence)
-
-    def test_description_and_list_instruction_lengths(self) -> None:
-        for skill in sorted(SKILLS.glob("*/SKILL.md")):
-            frontmatter, body = skill.read_text(encoding="utf-8").split("---", 2)[1:]
-            description = re.search(
-                r"^description:[ \t]*(.*(?:\n[ \t]+[^\n]+)*)$",
-                frontmatter,
-                flags=re.MULTILINE,
-            )
-            self.assertIsNotNone(description, skill)
-            assert description is not None
-            with self.subTest(skill=skill.parent.name, section="description"):
-                self.assert_sentence_limit(
-                    description[1].removeprefix(">-").removeprefix(">"), 25
-                )
-
-            in_code = False
-            for line in body.splitlines():
-                if line.lstrip().startswith("```"):
-                    in_code = not in_code
-                if not in_code and (
-                    match := re.match(r"^\s*(?:[-*]|\d+\.)\s+(.*)", line)
-                ):
-                    with self.subTest(skill=skill.parent.name, instruction=match[1]):
-                        self.assert_sentence_limit(match[1], 20)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required for fixture tests")

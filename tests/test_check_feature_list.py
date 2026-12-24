@@ -324,6 +324,56 @@ class CheckFeatureListTests(unittest.TestCase):
             "expected a git revision",
         )
 
+    def test_saved_baseline_needs_no_commit_and_survives_garbage_collection(
+        self,
+    ) -> None:
+        self.git("init", "--quiet", "--template=")
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        first = self.save("--init")
+        self.git("gc", "--quiet", "--prune=now")
+        self.assertEqual(self.git("status", "--short"), "?? feature_list.json")
+        self.assertEqual(self.git("for-each-ref", "refs/heads", "refs/tags"), "")
+
+        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
+        self.assert_result(self.check_list("--base", first), 0)
+        changed = [entry(description="Read the title")]
+        self.current.write_text(json.dumps(changed), encoding="utf-8")
+        self.assert_result(self.check_list("--base", first), 1, "edited entry 0")
+
+        second = self.save("--validate")
+        self.assertNotEqual(first, second)
+        self.assert_result(self.check_list("--base", second), 0)
+        self.assert_result(self.check_list("--base", first), 1, "edited entry 0")
+
+    def save(self, mode: str) -> str:
+        result = self.check_list(mode, "--save")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return result.stdout.strip()
+
+    def test_save_rejects_invalid_lists_and_comparisons(self) -> None:
+        self.git("init", "--quiet", "--template=")
+        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
+        self.assert_result(self.check_list("--init", "--save"), 1, "start as false")
+        self.assertEqual(self.git("for-each-ref"), "")
+        self.assert_result(
+            self.check_list("--save"), 2, "--save needs --init or --validate"
+        )
+
+    def test_save_without_a_repository_is_an_input_error(self) -> None:
+        self.env["GIT_CEILING_DIRECTORIES"] = str(self.root.resolve().parent)
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        self.assert_result(
+            self.check_list("--init", "--save"), 2, "the list is valid, but Git cannot"
+        )
+
+    @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
+    def test_save_does_not_run_repository_hooks(self) -> None:
+        self.git("init", "--quiet", "--template=")
+        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
+        marker = self.plant(self.root / ".git" / "hooks" / "reference-transaction")
+        self.save("--init")
+        self.assertFalse(marker.exists())
+
     def test_invalid_json_at_pinned_git_revision_is_a_baseline_input_error(
         self,
     ) -> None:

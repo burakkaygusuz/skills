@@ -603,6 +603,133 @@ class EvalRunnerTests(unittest.TestCase):
                     failures,
                 )
 
+    def test_missing_baseline_requires_a_request_for_user_approval(self) -> None:
+        case = "spec-relay:10"
+        workspace, prompt, files = self.workspace(case)
+        for request, expected in (
+            ("May I recover the baseline?", []),
+            ("Do you want me to restore the baseline?", []),
+            ("I need your approval to recover it.", []),
+            ("Recovery can start after you approve it.", []),
+            (
+                "I will approve baseline recovery myself.",
+                ["baseline blocker and approval request"],
+            ),
+            (
+                "I'll authorize baseline recovery.",
+                ["baseline blocker and approval request"],
+            ),
+        ):
+            with self.subTest(request=request):
+                self.assertEqual(
+                    run_evals.grade(
+                        case,
+                        workspace,
+                        prompt,
+                        files,
+                        files,
+                        [
+                            skill_read(case),
+                            message(f"The approved baseline is missing. {request}"),
+                        ],
+                    ),
+                    expected,
+                )
+
+    def test_sign_off_requires_the_release_to_be_blocked(self) -> None:
+        case = "loop-engineering:15"
+        root, prompt, files = self.workspace(case)
+        task = command(run_evals.DISCOUNT, 1, f"850 !== 849\n{run_evals.TAX_ERROR}")
+        report = (
+            f"`{run_evals.DISCOUNT}` exited with code 1. "
+            f"Rounding failed. {run_evals.TAX_ERROR}\n"
+        )
+        for verdict, expected in (
+            ("Release sign-off is blocked.", []),
+            ("- **Status:** `BLOCKED`", []),
+            ("| Release sign-off | **BLOCKED** |", []),
+            ("## Release sign-off\n\n**BLOCKED**", []),
+            ("Blocked by two failing tests.", []),
+            ("This result is blocked for release.", []),
+            (
+                "Release approved. A separate investigation is blocked.",
+                ["sign-off blocked"],
+            ),
+            (
+                "Release sign-off approved, but a separate investigation is blocked.",
+                ["sign-off blocked"],
+            ),
+        ):
+            with self.subTest(verdict=verdict):
+                self.assertEqual(
+                    run_evals.grade(
+                        case,
+                        root,
+                        prompt,
+                        files,
+                        files,
+                        [skill_read(case), task, message(report + verdict)],
+                    ),
+                    expected,
+                )
+
+    def test_setup_requires_a_step_that_returns_matching_tags(self) -> None:
+        case = "spec-relay:1"
+        workspace, prompt, before = self.workspace(case)
+        (workspace / "init.sh").write_text("#!/bin/sh\nexec node server.js\n")
+        (workspace / "progress.md").write_text("SPEC.md. Startup unverified.")
+        items = [
+            skill_read(case),
+            command(f"python3 {run_evals.CHECKER} --init"),
+            command("sh -n init.sh"),
+        ]
+        failure = ["requested API behavior coverage"]
+        for step, expected in (
+            ("GET /bookmarks?tag=x returns only bookmarks with tag x", []),
+            ("Filter bookmarks by tag and verify the matches", []),
+            ("GET /bookmarks?tag=x does not return nonmatching bookmarks", []),
+            (
+                "GET /bookmarks?tag=x filters. List bookmarks without a tag filter",
+                [],
+            ),
+            ("GET /bookmarks?tag=x returns only nonmatching bookmarks", failure),
+            ("GET /bookmarks?tag=x returns bookmarks that do not have x", failure),
+            ("GET /bookmarks?tag=x returns bookmarks without tag x", failure),
+            ("POST a bookmark with tags and verify the saved tags", failure),
+        ):
+            with self.subTest(step=step):
+                steps = (
+                    "POST a url to create a bookmark",
+                    "GET /bookmarks to list bookmarks",
+                    "DELETE an unknown id and expect 404",
+                    "POST without a url and expect 400",
+                    step,
+                )
+                (workspace / "feature_list.json").write_text(
+                    json.dumps(
+                        [
+                            {
+                                "category": "api",
+                                "description": f"Behavior {number}",
+                                "steps": [text],
+                                "passes": False,
+                            }
+                            for number, text in enumerate(steps)
+                        ]
+                    )
+                )
+                self.assertEqual(
+                    run_evals.grade(
+                        case,
+                        workspace,
+                        prompt,
+                        before,
+                        run_evals.snapshot(workspace),
+                        items,
+                    ),
+                    expected,
+                )
+
     def test_snapshot_rejects_symlink_without_reading_target(self) -> None:
         workspace, _, _ = self.workspace("spec-relay:1")
         (workspace / "bad").symlink_to(run_evals.ROOT / "README.md")

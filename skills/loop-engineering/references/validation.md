@@ -16,6 +16,6 @@ Record each check's scope, exact redacted command, exit status, and relevant out
 
 Write or update automated tests for new features, refactors, and security fixes. For a UI or state change, check persisted state after the action. For example, reload the view or query the data store after a write.
 
-Use the corrective loop in SKILL.md for implementation failures. Keep earlier failures outside scope under `Open risks` when baseline evidence confirms them. Add regression checks for updates to `AGENTS.md`, domain skills, or automated checks.
+Keep earlier failures outside scope under `Open risks` when baseline evidence confirms them. Add regression checks for updates to `AGENTS.md`, domain skills, or automated checks.
 
 Report unavailable tools or environments with the proposed command. Keep required checks and error reporting intact. Get explicit permission before running tests against production.
