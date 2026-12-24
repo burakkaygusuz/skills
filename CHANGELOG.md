@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/burakkaygusuz/skills/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* **skills:** replace agent text with checks and scripts ([#10](https://github.com/burakkaygusuz/skills/issues/10)) ([f718131](https://github.com/burakkaygusuz/skills/commit/f718131d09f62141f502506cbf34174e9d95afd8))
+
+
+### Performance Improvements
+
+* **checks:** speed up the checks and merge the eval tools ([#12](https://github.com/burakkaygusuz/skills/issues/12)) ([87c855c](https://github.com/burakkaygusuz/skills/commit/87c855c39c44fef191dd93217c2c0ca9550b4fb9))
+
 ## [1.2.0](https://github.com/burakkaygusuz/skills/compare/v1.1.0...v1.2.0) (2026-12-16)
 
 
