@@ -1,322 +1,129 @@
 """Unit tests for scripts/validate_skills.py."""
 
-from __future__ import annotations
-
 import json
 import sys
 import tempfile
 import types
 import unittest
+from itertools import product
 from pathlib import Path
 
-Error = tuple[Path, int | None, str]
+if "skills_ref" not in sys.modules:
+    # CI installs the real package only to run the script.
+    stub = types.ModuleType("skills_ref")
+    stub.__dict__["validate"] = lambda _path: []
+    sys.modules["skills_ref"] = stub
 
+from scripts.validate_skills import check_independence, check_marketplace
 
-class _SkillsRefStub(types.ModuleType):
-    @staticmethod
-    def validate(_path: Path) -> list[str]:
-        return []
-
-
-def _ensure_skills_ref() -> None:
-    if "skills_ref" not in sys.modules:
-        sys.modules["skills_ref"] = _SkillsRefStub("skills_ref")
-
-
-def _check_marketplace(manifests: list[Path], catalog: Path) -> list[Error]:
-    _ensure_skills_ref()
-    from scripts.validate_skills import check_marketplace
-
-    return check_marketplace(manifests, catalog)
-
-
-def _check_independence(skills_dir: Path, names: list[str]) -> list[Error]:
-    _ensure_skills_ref()
-    from scripts.validate_skills import check_independence
-
-    return check_independence(skills_dir, names)
-
-
-def _make_manifests(root: Path, names: list[str]) -> list[Path]:
-    manifests: list[Path] = []
-    for name in names:
-        skill_dir = root / "skills" / name
-        skill_dir.mkdir(parents=True, exist_ok=True)
-        manifest = skill_dir / "SKILL.md"
-        manifest.write_text(f"# {name}\n", encoding="utf-8")
-        manifests.append(manifest)
-    return manifests
+ROOT = Path(__file__).resolve().parents[1]
+ALPHA: dict = {"name": "alpha", "skills": ["./skills/alpha"]}
+BETA: dict = {"name": "beta", "skills": ["./skills/beta"]}
 
 
 class CheckMarketplaceTests(unittest.TestCase):
-    def test_valid_marketplace(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill", "beta-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {"name": "alpha-skill", "skills": ["./skills/alpha-skill"]},
-                            {"name": "beta-skill", "skills": ["./skills/beta-skill"]},
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            self.assertEqual(_check_marketplace(manifests, catalog), [])
+    def errors(self, contents: str | None) -> list[tuple[int | None, str]]:
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "marketplace.json"
+            if contents is not None:
+                catalog.write_text(contents, encoding="utf-8")
+            manifests = [Path("skills", name, "SKILL.md") for name in ("alpha", "beta")]
+            errors = check_marketplace(manifests, catalog)
+        self.assertTrue(all(path == catalog for path, _, _ in errors))
+        return [(line, message) for _, line, message in errors]
 
-    def test_missing_marketplace_file_returns_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "missing.json"
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(len(errors), 1)
-            path, line, message = errors[0]
-            self.assertEqual(path, catalog)
-            self.assertIsNone(line)
-            self.assertIn("Cannot read the marketplace file", message)
+    def test_unreadable_marketplace(self) -> None:
+        for contents, line, message in (
+            (None, None, "Cannot read the marketplace file"),
+            ('{\n  "plugins": [\n', 3, "invalid JSON"),
+            ('{"plugins": "text"}', None, "Add a 'plugins' list"),
+        ):
+            with self.subTest(contents=contents):
+                ((actual, text),) = self.errors(contents)
+                self.assertEqual(actual, line)
+                self.assertIn(message, text)
 
-    def test_malformed_json_returns_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text('{\n  "plugins": [\n', encoding="utf-8")
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(len(errors), 1)
-            path, line, message = errors[0]
-            self.assertEqual(path, catalog)
-            self.assertIsInstance(line, int)
-            self.assertIn("invalid JSON", message)
-
-    def test_missing_plugins_list(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(json.dumps({"plugins": "not-a-list"}), encoding="utf-8")
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(
-                errors,
-                [(catalog, None, "Add a 'plugins' list to the marketplace file.")],
-            )
-
-    def test_non_dict_plugin_entry(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            "bad-entry",
-                            {"name": "alpha-skill", "skills": ["./skills/alpha-skill"]},
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(
-                errors,
-                [(catalog, None, "Use an object for each plugin entry.")],
-            )
-
-    def test_missing_and_whitespace_names_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill", "beta-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {"skills": ["./skills/alpha-skill"]},
-                            {"name": "   \t ", "skills": ["./skills/beta-skill"]},
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            messages = [msg for _, _, msg in errors]
-            self.assertEqual(
-                messages,
+    def test_plugin_entries(self) -> None:
+        for plugins, expected in (
+            ([ALPHA, BETA], []),
+            (["bad", ALPHA, BETA], ["Use an object for each plugin entry."]),
+            (
+                [ALPHA | {"name": " \t"}, {"skills": BETA["skills"]}],
+                ["Add a string 'name' to each plugin entry."] * 2,
+            ),
+            (
+                [{"name": "alpha"}, BETA],
                 [
-                    "Add a string 'name' to each plugin entry.",
-                    "Add a string 'name' to each plugin entry.",
+                    "Add a 'skills' list to the plugin 'alpha'.",
+                    "Add a plugin entry with the skill path ./skills/alpha.",
                 ],
-            )
-
-    def test_wrong_skill_count_and_non_string_skill_path(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill", "beta-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {
-                                "name": "alpha-skill",
-                                "skills": [
-                                    "./skills/alpha-skill",
-                                    "./skills/beta-skill",
-                                ],
-                            },
-                            {"name": "beta-skill", "skills": [123]},
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            messages = [msg for _, _, msg in errors]
-            self.assertIn(
-                "List exactly one skill in the plugin 'alpha-skill'.", messages
-            )
-            self.assertIn(
-                "Use a string skill path in the plugin 'beta-skill'.", messages
-            )
-
-    def test_path_mismatch_to_unknown_skill(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {"name": "alpha-skill", "skills": ["./skills/ghost-skill"]}
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            messages = [msg for _, _, msg in errors]
-            self.assertIn(
-                "Set the skill path in the plugin 'alpha-skill' to './skills/alpha-skill'.",
-                messages,
-            )
-            self.assertIn(
-                "Add a plugin entry with the skill path ./skills/alpha-skill.",
-                messages,
-            )
-            self.assertIn(
-                "Remove the entry for ./skills/ghost-skill. That skill does not exist.",
-                messages,
-            )
-
-    def test_path_mismatch_to_real_skill_suggests_rename(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {"name": "wrong-name", "skills": ["./skills/alpha-skill"]}
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(
-                errors,
-                [(catalog, None, "Rename the plugin 'wrong-name' to 'alpha-skill'.")],
-            )
-
-    def test_duplicate_skill_entry(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifests = _make_manifests(root, ["alpha-skill"])
-            catalog = root / "marketplace.json"
-            catalog.write_text(
-                json.dumps(
-                    {
-                        "plugins": [
-                            {"name": "alpha-skill", "skills": ["./skills/alpha-skill"]},
-                            {"name": "alpha-skill", "skills": ["./skills/alpha-skill"]},
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = _check_marketplace(manifests, catalog)
-            self.assertEqual(
-                errors,
+            ),
+            (
+                [{"name": "alpha", "skills": ALPHA["skills"] + BETA["skills"]}],
+                ["List exactly one skill in the plugin 'alpha'."],
+            ),
+            (
+                [ALPHA, {"name": "beta", "skills": [123]}],
                 [
-                    (
-                        catalog,
-                        None,
-                        "Remove the duplicate entry for ./skills/alpha-skill.",
-                    )
+                    "Use a string skill path in the plugin 'beta'.",
+                    "Add a plugin entry with the skill path ./skills/beta.",
                 ],
-            )
+            ),
+            (
+                [{"name": "alpha", "skills": ["./skills/ghost"]}, BETA],
+                [
+                    "Set the skill path in the plugin 'alpha' to './skills/alpha'.",
+                    "Add a plugin entry with the skill path ./skills/alpha.",
+                    "Remove the entry for ./skills/ghost. That skill does not exist.",
+                ],
+            ),
+            (
+                [ALPHA | {"name": "wrong"}, BETA],
+                ["Rename the plugin 'wrong' to 'alpha'."],
+            ),
+            (
+                [ALPHA, ALPHA, BETA],
+                ["Remove the duplicate entry for ./skills/alpha."],
+            ),
+        ):
+            with self.subTest(plugins=plugins):
+                errors = self.errors(json.dumps({"plugins": plugins}))
+                self.assertEqual(errors, [(None, message) for message in expected])
 
 
 class CheckIndependenceTests(unittest.TestCase):
-    def test_detects_all_separator_forms(self) -> None:
-        variants = [
-            ("hyphen", "Use spec-relay here."),
-            ("underscore", "Use spec_relay here."),
-            ("single_space", "Use spec relay here."),
-            ("double_space", "Use spec  relay here."),
-            ("concatenated", "Use specrelay here."),
-            ("mixed_case_double_space", "Use Spec  Relay here."),
-        ]
-        for label, line_text in variants:
-            with (
-                self.subTest(variant=label),
-                tempfile.TemporaryDirectory() as tmp,
-            ):
-                skills_dir = Path(tmp) / "skills"
-                (skills_dir / "loop-engineering").mkdir(parents=True)
-                (skills_dir / "spec-relay").mkdir(parents=True)
-                target = skills_dir / "loop-engineering" / "SKILL.md"
-                target.write_text(f"Line 1\n{line_text}\n", encoding="utf-8")
+    names = ("loop-engineering", "spec-relay")
 
-                errors = _check_independence(
-                    skills_dir, ["loop-engineering", "spec-relay"]
-                )
-                self.assertEqual(len(errors), 1)
-                path, line_num, message = errors[0]
-                self.assertEqual(path, target)
-                self.assertEqual(line_num, 2)
-                self.assertIn("Each skill is independent.", message)
+    def errors(self, content: bytes) -> list[tuple[Path, int | None, str]]:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "loop-engineering/SKILL.md"
+            target.parent.mkdir()
+            target.write_bytes(content)
+            errors = check_independence(Path(directory), list(self.names))
+            self.assertTrue(all(path == target for path, _, _ in errors))
+            return errors
 
-    def test_allows_self_reference_word_boundaries_and_binary_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            skills_dir = Path(tmp) / "skills"
-            (skills_dir / "loop-engineering").mkdir(parents=True)
-            (skills_dir / "spec-relay").mkdir(parents=True)
-            (skills_dir / "loop-engineering" / "SKILL.md").write_text(
-                "loop-engineering is fine.\nmyspec-relay and spec-relay2 are not exact matches.\n",
-                encoding="utf-8",
-            )
-            (skills_dir / "loop-engineering" / "asset.bin").write_bytes(
-                b"\x00spec-relay\x00"
-            )
+    def test_detects_every_spelling(self) -> None:
+        for first, separator, last in product(
+            ("spec", "Spec", "SPEC"), ("-", "_", " ", "  ", ""), ("relay", "Relay")
+        ):
+            name = f"{first}{separator}{last}"
+            with self.subTest(name=name):
+                ((_, line, message),) = self.errors(f"One\nUse {name}.\n".encode())
+                self.assertEqual(line, 2)
+                self.assertIn(f"'{name}'. Each skill is independent.", message)
 
-            errors = _check_independence(skills_dir, ["loop-engineering", "spec-relay"])
-            self.assertEqual(errors, [])
+    def test_allows_own_name_longer_words_and_binary_files(self) -> None:
+        for content in (
+            b"loop-engineering is fine.",
+            b"myspec-relay and spec-relay2 are other words.",
+            b"\x00spec-relay\x00",
+        ):
+            with self.subTest(content=content):
+                self.assertEqual(self.errors(content), [])
 
-    def test_repo_skills_have_no_false_positives(self) -> None:
-        repo_root = Path(__file__).resolve().parent.parent
-        skills_dir = repo_root / "skills"
-        names = [
-            manifest.parent.name for manifest in sorted(skills_dir.glob("*/SKILL.md"))
-        ]
-        self.assertGreaterEqual(len(names), 2)
-        self.assertEqual(_check_independence(skills_dir, names), [])
+    def test_repository_skills_are_independent(self) -> None:
+        self.assertEqual(check_independence(ROOT / "skills", list(self.names)), [])
 
 
 if __name__ == "__main__":
