@@ -24,6 +24,7 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +120,15 @@ class Run:
             return node(root, *args)
 
 
+@cache
+def network_option() -> list[str]:
+    # Node 25 and later block the network under --permission. Older versions reject this option.
+    options = subprocess.run(
+        ["node", "--help"], capture_output=True, text=True, check=True
+    ).stdout
+    return ["--allow-net"] if "--allow-net" in options else []
+
+
 def node(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if k != "TAX_ENGINE_URL"}
     env["TMPDIR"] = str(root)
@@ -129,7 +139,7 @@ def node(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
                 "--permission",
                 f"--allow-fs-read={root}",
                 f"--allow-fs-write={root}",
-                "--allow-net",
+                *network_option(),
                 *args,
             ],
             cwd=root,
