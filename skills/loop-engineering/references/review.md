@@ -19,6 +19,14 @@ For each finding, give severity, scope, location when available, evidence, impac
 - `MEDIUM` for moderate weaknesses that do not block approval
 - `LOW` for minor improvements
 
+Label a review of your own changes `Self-review`. Label a review of another author's code `Independent review`.
+
+Base the verdict for the code on required tests, acceptance criteria, in-scope CRITICAL or HIGH findings, and other required checks.
+
+- `CHANGES REQUESTED` if any of these fails
+- `NEEDS VERIFICATION` if none fails but any lacks evidence
+- `APPROVE` if all have evidence of success
+
 Example finding
 
 - `[HIGH] [in-scope] src/reserve.ts:58` The stock check lacks a lock. Concurrent orders can oversell stock. Lock the stock update.
