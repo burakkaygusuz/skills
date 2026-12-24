@@ -1,20 +1,42 @@
-"""CLI regression tests for the feature list checker."""
+"""Property and regression tests for the feature list checker."""
 
+import contextlib
+import copy
+import importlib.util
+import io
 import json
 import os
+import random
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-CHECKER = (
+from tests import generate
+
+PATH = (
     Path(__file__).resolve().parents[1]
-    / "skills"
-    / "spec-relay"
-    / "scripts"
-    / "check-feature-list.py"
+    / "skills/spec-relay/scripts/check-feature-list.py"
+)
+spec = importlib.util.spec_from_file_location("check_feature_list", PATH)
+assert spec is not None and spec.loader is not None
+checker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checker)
+
+# JSON values that a careless comparison can treat as equal.
+CONFUSABLE = (
+    ("false", "0"),
+    ("true", "1"),
+    ("1", "1.0"),
+    ("null", "false"),
+    ('"1"', "1"),
+    ("[]", "{}"),
+    ("[1, 2]", "[2, 1]"),
+    ("1.00000000000000001", "1.00000000000000002"),
+    ('{"k": null}', "{}"),
+    ('{"passes": false}', '{"passes": true}'),
 )
 
 
@@ -27,366 +49,173 @@ def entry(**changes: object) -> dict[str, object]:
     } | changes
 
 
-class CheckFeatureListTests(unittest.TestCase):
+def nest(rng: random.Random, value: str) -> str:
+    """Put a JSON value at a random depth of an entry that is otherwise valid."""
+    for _ in range(rng.randrange(4)):
+        value = rng.choice(("[0, %s]", '{"k": %s}', '[{"k": %s}]')) % value
+    return json.dumps([entry(extra="HERE")]).replace('"HERE"', value)
+
+
+def load(text: str) -> list[dict]:
+    return checker.load(text, "list")
+
+
+class ComparisonProperties(unittest.TestCase):
+    def test_flag_edits_and_equivalent_json_are_no_change(self) -> None:
+        for seed, rng in generate.cases(200):
+            with self.subTest(seed=seed):
+                old = generate.entries(rng)
+                new = [item | {"passes": rng.random() < 0.5} for item in old]
+                same = json.dumps(
+                    new,
+                    indent=rng.choice((None, 2)),
+                    sort_keys=rng.random() < 0.5,
+                    ensure_ascii=rng.random() < 0.5,
+                )
+                errors = checker.change_errors(load(json.dumps(old)), load(same))
+                self.assertEqual(errors, [])
+
+    def test_added_and_removed_entries_keep_their_real_position(self) -> None:
+        for seed, rng in generate.cases(200):
+            with self.subTest(seed=seed):
+                full = generate.entries(rng, low=2)
+                picked = rng.sample(range(len(full)), rng.randint(1, len(full) - 1))
+                part = [e for i, e in enumerate(full) if i not in picked]
+                for kind, old, new in (("added", part, full), ("removed", full, part)):
+                    self.assertEqual(
+                        checker.change_errors(old, new),
+                        [
+                            f"{kind} entry {i}: {full[i]['description']}"
+                            for i in sorted(picked)
+                        ],
+                    )
+
+    def test_edits_and_reorders_name_each_changed_entry(self) -> None:
+        for seed, rng in generate.cases(200):
+            with self.subTest(seed=seed):
+                old = generate.entries(rng, low=2)
+                new = copy.deepcopy(old)
+                index = rng.randrange(len(new))
+                field = rng.choice(("category", "description", "steps", "extra"))
+                new[index][field] = "changed"
+                self.assertEqual(
+                    checker.change_errors(old, new),
+                    [f"edited entry {index}: {new[index]['description']}"],
+                )
+                first, second = sorted(rng.sample(range(len(old)), 2))
+                new = copy.deepcopy(old)
+                new[first], new[second] = new[second], new[first]
+                self.assertEqual(
+                    checker.change_errors(old, new),
+                    [
+                        f"reordered entry {i}: {new[i]['description']}"
+                        for i in (first, second)
+                    ],
+                )
+
+    def test_distinct_json_values_never_compare_equal(self) -> None:
+        for seed, rng in generate.cases(50):
+            for pair in CONFUSABLE:
+                with self.subTest(seed=seed, pair=pair):
+                    state = rng.getstate()
+                    old = load(nest(rng, pair[0]))
+                    rng.setstate(state)
+                    new = load(nest(rng, pair[1]))
+                    self.assertTrue(checker.change_errors(old, new))
+                    self.assertTrue(checker.change_errors(new, old))
+
+
+class InputProperties(unittest.TestCase):
+    def test_ambiguous_json_is_rejected_at_every_depth(self) -> None:
+        faults = (
+            ('{"a": 1, "a": 1}', "duplicate key 'a'"),
+            (r'{"step": 1, "\u0073tep": 2}', "duplicate key 'step'"),
+            ("NaN", "invalid constant NaN"),
+            ("Infinity", "invalid constant Infinity"),
+            ("-Infinity", "invalid constant -Infinity"),
+            (r'"\ud83d"', "isolated UTF-16 surrogate"),
+            (r'{"\ude00": 1}', "isolated UTF-16 surrogate"),
+            ("[{", "is not valid JSON"),
+        )
+        for seed, rng in generate.cases(50):
+            for fault, message in faults:
+                with (
+                    self.subTest(seed=seed, fault=fault),
+                    self.assertRaisesRegex(ValueError, message),
+                ):
+                    load(nest(rng, fault))
+
+    def test_each_invalid_field_is_reported(self) -> None:
+        for seed, rng in generate.cases(200):
+            with self.subTest(seed=seed):
+                items = generate.entries(rng)
+                self.assertEqual(checker.schema_errors(items), [])
+                index = rng.randrange(len(items))
+                blank = "".join(rng.choices(" \t\n\u2003", k=rng.randrange(4)))
+                field, bad = rng.choice(
+                    (
+                        ("category", blank),
+                        ("description", blank),
+                        ("steps", ["Open", blank]),
+                        ("steps", []),
+                        ("steps", [1]),
+                        ("passes", rng.choice((0, 1, None, "true"))),
+                    )
+                )
+                items[index][field] = bad
+                errors = checker.schema_errors(items)
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith(f"entry {index}: {field} must"))
+        for bad in ({}, [], ["entry"]):
+            self.assertEqual(len(checker.schema_errors(bad)), 1)
+
+
+class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.addCleanup(os.chdir, Path.cwd())
+        self.root = Path(temp.name).resolve()
+        os.chdir(self.root)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        environment = patch.dict(os.environ, env, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
         self.current = self.root / "feature_list.json"
-        self.snapshot = self.root / "before.json"
-        self.env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("GIT_")
-        }
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.write(entry())
 
-    def check_list(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, str(CHECKER), *args],
-            cwd=self.root,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
+    def write(self, *entries: dict) -> None:
+        self.current.write_text(json.dumps(entries), encoding="utf-8")
+
+    def check(self, status: int, message: str, *args: str) -> str:
+        """Run the checker. Return its output after a check of the status."""
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            patch("sys.argv", ["check-feature-list.py", *args]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            try:
+                result = checker.main()
+            except SystemExit as stop:
+                result = stop.code
+        self.assertEqual(result, status, (out.getvalue(), err.getvalue()))
+        used, unused = (err, out) if status == 2 else (out, err)
+        self.assertIn(message, used.getvalue())
+        self.assertEqual(unused.getvalue(), "")
+        return out.getvalue().strip()
 
     def git(self, *args: str, input: str | None = None) -> str:
         return subprocess.run(
-            ["git", *args],
-            cwd=self.root,
-            env=self.env,
-            input=input,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=True,
+            ["git", *args], input=input, capture_output=True, text=True, check=True
         ).stdout.strip()
 
-    def git_revision(self) -> str:
-        self.git("add", "--", str(self.current.relative_to(self.root)))
-        tree = self.git("write-tree")
-        return self.git(
-            "-c",
-            "user.name=Feature List Test",
-            "-c",
-            "user.email=feature-list@example.invalid",
-            "commit-tree",
-            tree,
-            input="Record a synthetic feature list\n",
-        )
-
-    def assert_result(
-        self, result: subprocess.CompletedProcess[str], status: int, message: str = ""
-    ) -> None:
-        self.assertEqual(result.returncode, status, (result.stdout, result.stderr))
-        if status == 0:
-            self.assertEqual((result.stdout, result.stderr), ("", ""))
-        elif status == 1:
-            self.assertIn(message, result.stdout)
-            self.assertEqual(result.stderr, "")
-        else:
-            self.assertEqual(result.stdout, "")
-            self.assertIn(message, result.stderr)
-            self.assertNotIn("Traceback", result.stderr)
-
-    def test_init_requires_all_flags_false_while_validate_allows_true(self) -> None:
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        self.assert_result(self.check_list("--init"), 0)
-        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
-        self.assert_result(self.check_list("--validate"), 0)
-        self.assert_result(
-            self.check_list("--init"), 1, "entry 0: passes must start as false"
-        )
-
-    def test_schema_rejects_blank_required_strings_and_other_invalid_entries(
-        self,
-    ) -> None:
-        cases = [
-            ({}, "must be an array"),
-            ([], "must contain at least one entry"),
-            (["entry"], "not an object"),
-            ([entry(category="")], "category must be a non-blank string"),
-            (
-                [entry(description=" \t\u2003")],
-                "description must be a non-blank string",
-            ),
-            ([entry(steps=["Follow the link", "\n "])], "non-blank strings"),
-            ([entry(steps=[])], "steps must be a non-empty array"),
-            ([entry(steps=[1])], "steps must be a non-empty array"),
-            ([entry(passes=0)], "passes must be true or false"),
-        ]
-        for contents, message in cases:
-            with self.subTest(contents=contents):
-                self.current.write_text(json.dumps(contents), encoding="utf-8")
-                self.assert_result(self.check_list("--validate"), 1, message)
-
-    def test_invalid_json_is_an_input_error_in_each_mode(self) -> None:
-        valid = json.dumps([entry(extra=None)])
-        cases = [
-            ("[{", "is not valid JSON"),
-            (
-                valid.replace('"passes": false', '"passes": true, "passes": false'),
-                "duplicate key 'passes'",
-            ),
-            (
-                valid.replace("null", r'[{"step": 1,"\u0073tep": 1}]'),
-                "duplicate key 'step'",
-            ),
-            (
-                valid.replace(
-                    '"category": "functional"', '"category": "x", "category": "x"'
-                ),
-                "duplicate key 'category'",
-            ),
-            (valid.replace("null", "NaN"), "invalid constant NaN"),
-            (valid.replace("null", "Infinity"), "invalid constant Infinity"),
-            (valid.replace("null", "-Infinity"), "invalid constant -Infinity"),
-        ]
-        for contents, message in cases:
-            with self.subTest(contents=contents):
-                self.current.write_text(contents, encoding="utf-8")
-                self.assert_result(self.check_list("--validate"), 2, message)
-        self.current.write_text(cases[1][0], encoding="utf-8")
-        for args in (
-            ("--init",),
-            ("--base", "HEAD"),
-            ("--base-file", str(self.snapshot)),
-        ):
-            with self.subTest(args=args):
-                self.assert_result(self.check_list(*args), 2, "duplicate key 'passes'")
-
-    def test_missing_invalid_utf8_and_conflicting_arguments_are_input_errors(
-        self,
-    ) -> None:
-        self.assert_result(
-            self.check_list("--validate"), 2, "error: feature_list.json:"
-        )
-        self.current.write_bytes(b"\xff")
-        self.assert_result(self.check_list("--validate"), 2, "invalid start byte")
-        self.assert_result(
-            self.check_list("--validate", "--init"), 2, "not allowed with argument"
-        )
-
-    def test_isolated_surrogates_are_input_errors_but_valid_pairs_compare(self) -> None:
-        entries = [entry(description="Open the page \U0001f600")]
-        baseline = json.dumps(entries)
-        self.snapshot.write_text(baseline, encoding="utf-8")
-        args = ("--base-file", str(self.snapshot))
-        self.current.write_text(
-            json.dumps(entries, ensure_ascii=False), encoding="utf-8"
-        )
-        self.assert_result(self.check_list(*args), 0)
-        invalid_value = baseline.replace(r"\ud83d\ude00", r"\ud83d")
-        invalid_key = baseline.replace('"category"', r'"\ude00"')
-        for contents in (invalid_value, invalid_key):
-            with self.subTest(contents=contents):
-                self.current.write_text(contents, encoding="utf-8")
-                self.assert_result(
-                    self.check_list("--validate"), 2, "isolated UTF-16 surrogate"
-                )
-                self.assert_result(
-                    self.check_list(*args), 2, "isolated UTF-16 surrogate"
-                )
-        self.current.write_text(baseline, encoding="utf-8")
-        self.snapshot.write_text(invalid_key, encoding="utf-8")
-        result = self.check_list(*args)
-        self.assert_result(result, 2, "isolated UTF-16 surrogate")
-        self.assertIn("error: baseline:", result.stderr)
-
-    def test_snapshot_allows_flag_edits_and_equivalent_json(self) -> None:
-        old = [entry(extra=[{"passes": False, "value": 1.5}]), entry(passes=True)]
-        new = [old[0] | {"passes": True}, old[1] | {"passes": False}]
-        self.snapshot.write_text(json.dumps(old), encoding="utf-8")
-        self.current.write_text(
-            json.dumps(new, indent=2, sort_keys=True).replace("1.5", "15e-1"),
-            encoding="utf-8",
-        )
-        self.assert_result(self.check_list("--base-file", str(self.snapshot)), 0)
-
-    def test_snapshot_cannot_be_missing_or_alias_the_list(self) -> None:
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        self.assert_result(
-            self.check_list("--base-file", str(self.snapshot)), 2, "error: baseline:"
-        )
-        self.snapshot.hardlink_to(self.current)
-        self.assert_result(
-            self.check_list("--base-file", str(self.snapshot)),
-            2,
-            "must be a separate file",
-        )
-
-    def test_current_schema_violation_and_invalid_snapshot_have_distinct_statuses(
-        self,
-    ) -> None:
-        self.current.write_text(json.dumps([entry(category=" ")]), encoding="utf-8")
-        self.assert_result(
-            self.check_list("--base-file", str(self.snapshot)),
-            1,
-            "entry 0: category must be a non-blank string",
-        )
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        for contents, message in (
-            (json.dumps([entry(steps=[" "])]), "baseline: entry 0: steps"),
-            (
-                '[{"extra": {"passes": true, "passes": false}}]',
-                "duplicate key 'passes'",
-            ),
-            ("[{", "is not valid JSON"),
-        ):
-            with self.subTest(contents=contents):
-                self.snapshot.write_text(contents, encoding="utf-8")
-                result = self.check_list("--base-file", str(self.snapshot))
-                self.assert_result(result, 2, message)
-                self.assertIn("error: baseline:", result.stderr)
-
-    def test_snapshot_reports_add_remove_reorder_and_required_field_edits(self) -> None:
-        original = entry()
-        other = entry(description="Read the title")
-        cases = [
-            ([original], [other, original], "added entry 0: Read the title"),
-            ([other, original], [original], "removed entry 0: Read the title"),
-            ([original, other], [other, original], "reordered entry 0: Read the title"),
-            ([original], [other], "edited entry 0: Read the title"),
-            (
-                [original],
-                [entry(steps=["Read the title"])],
-                "edited entry 0: Open the page",
-            ),
-            ([original], [entry(category="visual")], "edited entry 0: Open the page"),
-        ]
-        for old, new, message in cases:
-            with self.subTest(message=message, new=new):
-                self.snapshot.write_text(json.dumps(old), encoding="utf-8")
-                self.current.write_text(json.dumps(new), encoding="utf-8")
-                self.assert_result(
-                    self.check_list("--base-file", str(self.snapshot)), 1, message
-                )
-
-    def test_snapshot_protects_nested_values_and_unknown_keys(self) -> None:
-        cases = [
-            ({"extra": [{"passes": False}]}, {"extra": [{"passes": True}]}),
-            ({"extra": [{"count": False}]}, {"extra": [{"count": 0}]}),
-            ({"extra": [1]}, {"extra": [1.0]}),
-            ({"extra": [1, 2]}, {"extra": [2, 1]}),
-            ({"extra": {"known": None}}, {"extra": {"known": None, "new": None}}),
-            ({"extra": {"known": None}}, {"extra": {}}),
-            ({"extra": None}, {}),
-            ({}, {"extra": None}),
-        ]
-        for old, new in cases:
-            with self.subTest(old=old, new=new):
-                self.snapshot.write_text(json.dumps([entry(**old)]), encoding="utf-8")
-                self.current.write_text(json.dumps([entry(**new)]), encoding="utf-8")
-                self.assert_result(
-                    self.check_list("--base-file", str(self.snapshot)),
-                    1,
-                    "edited entry 0",
-                )
-
-    def test_snapshot_detects_decimal_edits_beyond_float_precision(self) -> None:
-        contents = json.dumps([entry(extra=1.0)])
-        self.snapshot.write_text(
-            contents.replace("1.0", "1.00000000000000001"), encoding="utf-8"
-        )
-        self.current.write_text(
-            contents.replace("1.0", "1.00000000000000002"), encoding="utf-8"
-        )
-        self.assert_result(
-            self.check_list("--base-file", str(self.snapshot)), 1, "edited entry 0"
-        )
-
-    def test_pinned_git_revision_remains_distinct_from_head(self) -> None:
-        self.git("init", "--quiet", "--template=")
-        self.current = self.root / "nested folder" / self.current.name
-        self.current.parent.mkdir()
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        pinned = self.git_revision()
-        self.current.write_text(
-            json.dumps([entry(description="Different HEAD")]), encoding="utf-8"
-        )
-        replacement = self.git_revision()
-        self.git("update-ref", "HEAD", replacement)
-        self.git("replace", pinned, replacement)
-        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
-        args = ("--list", str(self.current.relative_to(self.root)))
-        self.assert_result(self.check_list(*args, "--base", pinned), 0)
-        self.assert_result(self.check_list(*args), 1, "edited entry 0: Open the page")
-        self.assert_result(
-            self.check_list(*args, "--base", "missing-revision"),
-            2,
-            "Use --base-file PATH with a pre-edit snapshot.",
-        )
-        self.assert_result(
-            self.check_list(*args, "--base", "HEAD:other.json"),
-            2,
-            "expected a git revision",
-        )
-
-    def test_saved_baseline_needs_no_commit_and_survives_garbage_collection(
-        self,
-    ) -> None:
-        self.git("init", "--quiet", "--template=")
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        first = self.save("--init")
-        self.git("gc", "--quiet", "--prune=now")
-        self.assertEqual(self.git("status", "--short"), "?? feature_list.json")
-        self.assertEqual(self.git("for-each-ref", "refs/heads", "refs/tags"), "")
-
-        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
-        self.assert_result(self.check_list("--base", first), 0)
-        changed = [entry(description="Read the title")]
-        self.current.write_text(json.dumps(changed), encoding="utf-8")
-        self.assert_result(self.check_list("--base", first), 1, "edited entry 0")
-
-        second = self.save("--validate")
-        self.assertNotEqual(first, second)
-        self.assert_result(self.check_list("--base", second), 0)
-        self.assert_result(self.check_list("--base", first), 1, "edited entry 0")
-
-    def save(self, mode: str) -> str:
-        result = self.check_list(mode, "--save")
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        return result.stdout.strip()
-
-    def test_save_rejects_invalid_lists_and_comparisons(self) -> None:
-        self.git("init", "--quiet", "--template=")
-        self.current.write_text(json.dumps([entry(passes=True)]), encoding="utf-8")
-        self.assert_result(self.check_list("--init", "--save"), 1, "start as false")
-        self.assertEqual(self.git("for-each-ref"), "")
-        self.assert_result(
-            self.check_list("--save"), 2, "--save needs --init or --validate"
-        )
-
-    def test_save_without_a_repository_is_an_input_error(self) -> None:
-        self.env["GIT_CEILING_DIRECTORIES"] = str(self.root.resolve().parent)
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        self.assert_result(
-            self.check_list("--init", "--save"), 2, "the list is valid, but Git cannot"
-        )
-
-    @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
-    def test_save_does_not_run_repository_hooks(self) -> None:
-        self.git("init", "--quiet", "--template=")
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        marker = self.plant(self.root / ".git" / "hooks" / "reference-transaction")
-        self.save("--init")
-        self.assertFalse(marker.exists())
-
-    def test_invalid_json_at_pinned_git_revision_is_a_baseline_input_error(
-        self,
-    ) -> None:
-        self.git("init", "--quiet", "--template=")
-        contents = json.dumps([entry(extra=None)])
-        self.current.write_text(
-            contents.replace("null", '{"x": 1, "x": 2}'), encoding="utf-8"
-        )
-        pinned = self.git_revision()
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        result = self.check_list("--base", pinned)
-        self.assert_result(result, 2, "duplicate key 'x'")
-        self.assertIn("error: baseline:", result.stderr)
+    def revision(self) -> str:
+        """Commit the current list without a change to HEAD."""
+        self.git("add", "--", str(self.current))
+        author = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
+        return self.git(*author, "commit-tree", self.git("write-tree"), input="List\n")
 
     def plant(self, path: Path) -> Path:
         """Write a program that leaves a marker when it runs."""
@@ -396,39 +225,138 @@ class CheckFeatureListTests(unittest.TestCase):
         path.chmod(0o755)
         return marker
 
+    def test_damaged_files_never_crash_the_checker(self) -> None:
+        snapshot = self.root / "before.json"
+        for seed, rng in generate.cases(300):
+            valid = json.dumps(generate.entries(rng)).encode()
+            damaged = bytearray(valid)
+            for _ in range(rng.randint(1, 4)):
+                start = rng.randrange(len(damaged))
+                piece = rng.choice(
+                    (
+                        b"",
+                        b"\xff",
+                        b"[" * 9999,
+                        b"9" * 5000,
+                        b"1e9999999999999999999",
+                        b'"',
+                    )
+                )
+                damaged[start : start + rng.randrange(9)] = piece
+                damaged = damaged or bytearray(b"[")
+            for list_text, base_text in ((damaged, valid), (valid, damaged)):
+                self.current.write_bytes(list_text)
+                snapshot.write_bytes(base_text)
+                with (
+                    self.subTest(seed=seed),
+                    patch("sys.argv", ["checker", "--base-file", str(snapshot)]),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(io.StringIO()),
+                ):
+                    try:
+                        status = checker.main()
+                    except SystemExit as stop:
+                        status = stop.code
+                    self.assertIn(status, (0, 1, 2))
+
+    def test_modes_and_input_errors_have_distinct_statuses(self) -> None:
+        self.check(0, "", "--init")
+        self.write(entry(passes=True))
+        self.check(0, "", "--validate")
+        self.check(1, "entry 0: passes must start as false", "--init")
+        self.check(2, "not allowed with argument", "--validate", "--init")
+        self.check(2, "--save needs --init or --validate", "--save")
+
+        snapshot = self.root / "before.json"
+        compare = ("--base-file", str(snapshot))
+        self.check(2, "error: baseline:", *compare)
+        for text in ('[{"a": 1, "a": 1}]', json.dumps([entry(steps=[" "])]), "[{"):
+            snapshot.write_text(text)
+            self.check(2, "error: baseline:", *compare)
+        self.write(entry(category=" "))
+        self.check(1, "entry 0: category must be a non-blank string", *compare)
+        snapshot.unlink()
+        self.write(entry())
+        snapshot.hardlink_to(self.current)
+        self.check(2, "must be a separate file", *compare)
+        self.current.unlink()
+        self.check(2, "error: feature_list.json:", "--validate")
+        self.current.write_bytes(b"\xff")
+        self.check(2, "invalid start byte", "--validate")
+
+    def test_pinned_git_revision_remains_distinct_from_head(self) -> None:
+        self.git("init", "--quiet", "--template=")
+        self.current = self.root / "nested folder" / self.current.name
+        self.current.parent.mkdir()
+        self.write(entry())
+        pinned = self.revision()
+        self.write(entry(description="Different HEAD"))
+        replacement = self.revision()
+        self.git("update-ref", "HEAD", replacement)
+        self.git("replace", pinned, replacement)
+        self.write(entry(passes=True))
+        args = ("--list", str(self.current.relative_to(self.root)), "--base")
+        self.check(0, "", *args, pinned)
+        self.check(1, "edited entry 0: Open the page", *args, "HEAD")
+        self.check(2, "Use --base-file PATH with a pre-edit", *args, "missing")
+        self.check(2, "expected a git revision", *args, "HEAD:other.json")
+
+    def test_saved_baseline_needs_no_commit_and_survives_garbage_collection(
+        self,
+    ) -> None:
+        self.git("init", "--quiet", "--template=")
+        # A repository hook must not run when the checker saves the list.
+        marker = self.plant(self.root / ".git/hooks/reference-transaction")
+        first = self.check(0, "", "--init", "--save")
+        self.assertFalse(marker.exists())
+        shutil.rmtree(self.root / ".git/hooks")
+        self.git("gc", "--quiet", "--prune=now")
+        self.assertEqual(self.git("status", "--short"), "?? feature_list.json")
+        self.assertEqual(self.git("for-each-ref", "refs/heads", "refs/tags"), "")
+
+        self.write(entry(passes=True))
+        self.check(0, "", "--base", first)
+        self.check(1, "start as false", "--init", "--save")
+        self.write(entry(description="Read the title"))
+        self.check(1, "edited entry 0", "--base", first)
+        second = self.check(0, "", "--validate", "--save")
+        self.check(0, "", "--base", second)
+        self.check(1, "edited entry 0", "--base", first)
+        self.assertEqual(
+            self.git("for-each-ref", "--format=%(objectname)").split(),
+            sorted((first, second)),
+        )
+
+    def test_git_problems_are_input_errors(self) -> None:
+        with patch.dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent)):
+            message = "the list is valid, but Git cannot"
+            self.check(2, message, "--init", "--save")
+        with patch.dict(os.environ, PATH=str(self.root / "empty")):
+            self.check(2, "Git is not available")
+
     @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
     def test_git_program_from_the_project_is_not_run(self) -> None:
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        path = self.env["PATH"]
-        marker = self.plant(self.root / "bin" / "git")
+        marker = self.plant(self.root / "bin/git")
         self.plant(self.root / "git")
         for directory in (".", "bin", str(self.root / "bin")):
-            with self.subTest(directory=directory):
-                self.env["PATH"] = os.pathsep.join((directory, path))
-                result = self.check_list()
+            path = os.pathsep.join((directory, os.environ["PATH"]))
+            with self.subTest(directory=directory), patch.dict(os.environ, PATH=path):
+                self.check(2, "is not a trusted Git program")
                 self.assertFalse(marker.exists())
-                self.assert_result(result, 2, "is not a trusted Git program")
-
-    def test_missing_git_program_is_an_input_error(self) -> None:
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        self.env["PATH"] = str(self.root / "empty")
-        self.assert_result(self.check_list(), 2, "Git is not available")
 
     @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
     def test_repository_config_cannot_start_a_program(self) -> None:
         self.git("init", "--quiet", "--template=")
-        self.current.write_text(json.dumps([entry()]), encoding="utf-8")
-        pinned = self.git_revision()
+        pinned = self.revision()
         blob = self.git("rev-parse", f"{pinned}:{self.current.name}")
-        (self.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
-        program = self.root / "upload-pack"
-        marker = self.plant(program)
+        (self.root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        marker = self.plant(self.root / "upload-pack")
         for key, value in {
             "core.repositoryFormatVersion": "1",
             "extensions.partialClone": "origin",
             "remote.origin.promisor": "true",
             "remote.origin.url": str(self.root),
-            "remote.origin.uploadpack": str(program),
+            "remote.origin.uploadpack": str(self.root / "upload-pack"),
         }.items():
             self.git("config", key, value)
         embedded = self.root / "embedded"
@@ -437,10 +365,9 @@ class CheckFeatureListTests(unittest.TestCase):
         self.git("config", "--file", "embedded/config", "core.worktree", str(embedded))
         for path in (self.current, embedded / self.current.name):
             with self.subTest(path=path.relative_to(self.root)):
-                marker.unlink(missing_ok=True)
-                result = self.check_list("--list", str(path), "--base", pinned)
+                message = "Use --base-file PATH"
+                self.check(2, message, "--list", str(path), "--base", pinned)
                 self.assertFalse(marker.exists())
-                self.assert_result(result, 2, "Use --base-file PATH")
 
 
 if __name__ == "__main__":

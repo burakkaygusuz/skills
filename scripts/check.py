@@ -2,17 +2,23 @@
 
 python3 scripts/check.py            # lint, test, and skills
 python3 scripts/check.py install    # install the plugins in temporary folders
+python3 scripts/check.py --fresh    # repeat checks that passed on the same files
+
+A check that passed does not run again until a file, HEAD, or a tool changes.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+import unittest
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -60,7 +66,6 @@ CHECKS: dict[str, dict[str, list[Command]]] = {
         "Node.js supports import.meta.main (22.18+ or 24.2+)": [
             ["node", "scripts/node_support.mjs"]
         ],
-        "unit tests": [["python3", "-m", "unittest", "discover", "-s", "tests"]],
     },
     "skills": {
         "skill rules": [
@@ -102,6 +107,61 @@ def run_all(commands: list[Command]) -> tuple[bool, str]:
         if not ok:
             return False, output
     return True, output
+
+
+def test_ids(suite: unittest.TestSuite) -> Iterator[str]:
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from test_ids(test)
+        else:
+            yield test.id()
+
+
+def unit_tests() -> tuple[bool, str]:
+    """Divide the tests between processes."""
+    sys.path.insert(0, str(ROOT))
+    loader = unittest.TestLoader()
+    suite = loader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT))
+    if loader.errors:
+        return False, "\n".join(map(str, loader.errors))
+    ids = list(test_ids(suite))
+    count = min(8, os.cpu_count() or 1)
+    commands = [
+        [sys.executable, "-m", "unittest", *shard]
+        for start in range(count)
+        if (shard := ids[start::count])
+    ]
+    with ThreadPoolExecutor(count) as pool:
+        results = list(pool.map(run, commands))
+    ran = sum(int(n) for _, out in results for n in re.findall(r"Ran (\d+) test", out))
+    if ran != len(ids) or not ids:
+        results.append((False, f"Found {len(ids)} tests, but ran {ran}."))
+    failures = [output for ok, output in results if not ok]
+    return not failures, "\n".join(failures)
+
+
+def fingerprint() -> tuple[str, Path]:
+    """Identify the files, HEAD, and tools. Return the path of the saved results."""
+    git = ["git", "-C", str(ROOT)]
+    head = subprocess.check_output([*git, "rev-parse", "HEAD", "--git-path", "checks"])
+    names = subprocess.check_output(
+        [*git, "ls-files", "-coz", "--exclude-standard"], text=True
+    )
+    digest = hashlib.sha256(head)
+    for name in sorted(set(names.split("\0")) - {""}):
+        path = ROOT / name
+        content = path.read_bytes() if path.is_file() else b"missing"
+        mode = path.stat().st_mode if path.exists() else 0
+        digest.update(f"{name}\0{mode}\0{len(content)}\0".encode() + content)
+    tools = {
+        c[0] for group in CHECKS.values() for steps in group.values() for c in steps
+    }
+    for tool in sorted(tools | {"git", "lsof", "node", "sh", sys.executable}):
+        found = shutil.which(tool)
+        state = os.stat(found) if found else None
+        real = os.path.realpath(found) if found else ""
+        digest.update(f"{tool} {real} {state and state.st_mtime_ns}\0".encode())
+    return digest.hexdigest(), ROOT / os.fsdecode(head.splitlines()[1])
 
 
 def skill_names() -> list[str]:
@@ -152,7 +212,8 @@ INSTALL: dict[str, Callable[[], tuple[bool, str]]] = {
 }
 
 
-def main(groups: list[str]) -> int:
+def main(arguments: list[str]) -> int:
+    groups = [argument for argument in arguments if argument != "--fresh"]
     if unknown := set(groups) - CHECKS.keys() - {"install"}:
         print(f"Unknown group: {', '.join(sorted(unknown))}\n{__doc__}")
         return 2
@@ -163,15 +224,30 @@ def main(groups: list[str]) -> int:
             continue
         for name, commands in CHECKS[group].items():
             jobs[name] = lambda commands=commands: run_all(commands)
+        if group == "test":
+            jobs["unit tests"] = unit_tests
+    state, store = fingerprint()
+    passed: set[str] = set()
+    if not GITHUB and "--fresh" not in arguments and store.is_file():
+        saved = json.loads(store.read_text())
+        passed = set(saved["passed"]) if saved["state"] == state else set()
     failures = 0
     with ThreadPoolExecutor() as pool:
-        results = {name: pool.submit(job) for name, job in jobs.items()}
-        for name, future in results.items():
-            ok, output = future.result()
+        results = {n: pool.submit(job) for n, job in jobs.items() if n not in passed}
+        for name in jobs:
+            if name in passed:
+                print(f"PASS  {name} (unchanged)")
+                continue
+            ok, output = results[name].result()
             failures += not ok
             print(f"{'PASS' if ok else 'FAIL'}  {name}", flush=True)
             if not ok:
                 print(output.rstrip(), flush=True)
+            elif name not in INSTALL:
+                passed.add(name)
+    # A file that changed during the checks makes the results unusable.
+    if fingerprint()[0] == state:
+        store.write_text(json.dumps({"state": state, "passed": sorted(passed)}))
     return int(failures > 0)
 
 

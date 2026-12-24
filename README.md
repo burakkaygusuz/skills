@@ -55,27 +55,23 @@ Both skills need a code repository and a shell. The Claude apps and the Claude A
 
 ## Evaluation
 
-Run all repository checks or list the smoke cases without making model calls. The checks need [uv](https://docs.astral.sh/uv/), Node.js 22.18+ or 24.2+, ShellCheck, and actionlint.
+Run all repository checks. They need [uv](https://docs.astral.sh/uv/), Node.js 22.18+ or 24.2+, ShellCheck, and actionlint. A check that passed runs again only after a file, `HEAD`, or a tool changes. Add `--fresh` to repeat every check.
 
 ```bash
 python3 scripts/check.py
-python3 scripts/run_evals.py --list
 ```
 
-Run selected smoke cases with an authenticated Codex CLI. Pass `--model` to select a model. Omit case IDs to run all listed cases. Live runs use model capacity and may incur charges.
+Run selected evals with an authenticated Claude Code or Codex CLI. Pass `--model` to select a model. Live runs use model capacity and may incur charges.
 
 ```bash
-python3 scripts/run_evals.py --live --model gpt-6.2-sol loop-engineering:3 spec-relay:9
+python3 scripts/ablate_context.py --out results.jsonl --runs 1 --arm current=skills spec-relay:3
+python3 scripts/ablate_context.py --agent codex --model gpt-6.2-sol \
+  --out results.jsonl --runs 1 --arm current=skills loop-engineering:3 spec-relay:9
 ```
 
-These smoke checks cover a subset of the evals:
-
-- Each case runs in a disposable workspace. Agent commands have limited filesystem access and no network access.
-- The runner checks selected file contents, command results, trace order, and response evidence.
-- For exit-status evidence, the runner accepts direct checks and recognized setup sequences. It marks unsupported command wrappers as unverified.
-- The output shows verdicts without raw traces or prompts.
-
-To measure which text in a skill or in `AGENTS.md` changes agent behavior, use `scripts/ablate_context.py`. It runs Claude Code and may incur charges. See the [results and limits](docs/context-ablation.md).
+- Each case runs in a disposable workspace. In Codex, agent commands have limited filesystem access and no network access, so only six cases are available.
+- Code checks the final files, the commands, and the reply. The output file contains the verdicts, the replies, and part of each trace.
+- To measure which text changes agent behavior, compare several `--arm` variants. See the [results and limits](docs/context-ablation.md).
 
 For the full evals, see the [blind A/B procedure for Loop Engineering](skills/loop-engineering/README.md#evaluation) and the [fixture setup for Spec Relay](skills/spec-relay/README.md#evals).
 

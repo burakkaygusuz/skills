@@ -8,7 +8,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -92,8 +91,9 @@ class WithServerTests(unittest.TestCase):
         self.assertIn("exit status 3", result.stderr)
         self.assertIn("broken dependency", result.stderr)
 
+    def test_reports_an_app_that_never_listens(self) -> None:
         self.start_script("sleep 30")
-        result = self.run_helper("--timeout", "0.5", "--", "touch ran")
+        result = self.run_helper("--timeout", "0.2", "--", "touch ran")
         self.assertEqual(result.returncode, 125)
         self.assertIn("nothing listens", result.stderr)
         self.assertFalse((self.root / "ran").exists())
@@ -112,7 +112,6 @@ class WithServerTests(unittest.TestCase):
         self.assertTrue(alive(int(pid[1])))
         helper.send_signal(signal.SIGTERM)
         helper.communicate(timeout=15)
-        time.sleep(0.1)
         self.assertFalse(alive(int(pid[1])))
 
 
