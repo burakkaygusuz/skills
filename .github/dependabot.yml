@@ -1,3 +1,4 @@
+# Dependabot updates only the action pins. Update tool pins in scripts/check.py and ci.yml.
 version: 2
 updates:
   - package-ecosystem: github-actions

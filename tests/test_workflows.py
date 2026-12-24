@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
+from scripts import check
 from scripts.package_skills import package_skills
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
@@ -65,6 +66,25 @@ class SkillPackageTests(unittest.TestCase):
             with ZipFile(output / "beta.zip") as archive:
                 self.assertEqual(archive.namelist(), ["beta/", "beta/SKILL.md"])
 
+    def test_repository_packages_have_one_skill_folder_at_the_root(self) -> None:
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "dist"
+            package_skills(skills, output)
+            archives = sorted(output.iterdir())
+            self.assertEqual(
+                [path.stem for path in archives],
+                sorted(path.parent.name for path in skills.glob("*/SKILL.md")),
+            )
+            for path in archives:
+                with self.subTest(archive=path.name), ZipFile(path) as archive:
+                    names = archive.namelist()
+                    self.assertIn(f"{path.stem}/SKILL.md", names)
+                    for name in names:
+                        parts = Path(name).parts
+                        self.assertEqual(parts[0], path.stem)
+                        self.assertNotIn(parts[1:2], [("evals",), ("README.md",)])
+
     def test_rejects_links_outside_the_skill(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -108,3 +128,36 @@ class WorkflowTests(unittest.TestCase):
                 for action in uses:
                     if not action.startswith("./"):
                         self.assertRegex(action, r"@[0-9a-f]{40}$")
+
+    def test_tools_use_exact_versions(self) -> None:
+        exact = r"(?:@|==)\d+\.\d+\.\d+$"
+        commands = [
+            command
+            for group in check.CHECKS.values()
+            for steps in group.values()
+            for command in steps
+        ]
+        packages = []
+        for command in commands:
+            if command[0] == "uvx":
+                packages.append(command[1])
+            elif command[:2] == ["npm", "install"]:
+                packages += [word for word in command[2:] if not word.startswith("-")]
+            elif command[:2] == ["npx", "--yes"]:
+                packages.append(command[2])
+            elif "--with" in command:
+                packages.append(command[command.index("--with") + 1])
+        self.assertTrue(packages)
+        for package in packages:
+            with self.subTest(package=package):
+                self.assertRegex(package, exact)
+
+        for workflow in WORKFLOWS.glob("*.yml"):
+            text = workflow.read_text(encoding="utf-8")
+            with self.subTest(workflow=workflow.name):
+                # Tools belong in scripts/check.py, where this test reads their pins.
+                self.assertNotRegex(text, r"\b(?:uvx|npx|npm install|pip install)\b")
+                for version in re.findall(
+                    r"(?:_VERSION|\bversion): '?([^'\s$]+)'?", text
+                ) + re.findall(r"(?m)^ +(?:shellcheck|actionlint) (\S+)$", text):
+                    self.assertRegex(version, r"^\d+\.\d+\.\d+$")
