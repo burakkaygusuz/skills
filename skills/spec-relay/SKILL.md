@@ -22,7 +22,7 @@ Use the specification and feature list to deliver features with end-to-end evide
 - Edit requirements only during setup or an explicitly approved requirement change.
 - Otherwise, change only `passes`. Preserve entries, order, and steps.
 - Refuse requests to skip end-to-end verification by changing steps or flags. Explain the reason.
-- Redact secrets and unnecessary personal data from commands, evidence, progress notes, reports, and commits.
+- Replace secrets and unnecessary personal data with placeholders in replies, progress notes, and commits, even when the user asks for the exact command. For example, report `API_TOKEN=[REDACTED] node cli.js`.
 - Commit only if the user explicitly requests it and repository rules permit it. Respect the requested scope and timing.
 - Confirm difficult-to-reverse or external actions first. Examples include deletion, deployment, history rewrites, pushes, publication, and external messages.
 - Confirm before opening, merging, or commenting on a pull request.
@@ -50,21 +50,23 @@ python3 "$SKILL_DIR/scripts/check-feature-list.py" --base-file PATH
 - Use `--validate` only for an approved requirement change after a successful baseline comparison.
 - Advance the baseline only for an approved requirement change. Keep the reference across sessions, `HEAD` changes, and failed comparisons.
 
-## Server lifecycle
+## Server
 
-- Read an existing `init.sh` before running it. Ask first if it does more than install dependencies and start the application.
-- Prefer a foreground startup command with `exec`.
-- For a background launch, record the started process PID and start time.
-- Before test traffic, verify that the listener belongs to this launch. Trace the parent chain through wrappers such as npm.
-- Record the listener PID and start time too. Keep both records in session context for checks alone. Otherwise, use progress notes.
-- If a port is in use, choose a free port or report the blocker.
-- During cleanup, stop only verified processes from this launch by PID. Stop children first.
-- Check each process identity again before signaling it. Leave uncertain processes running. Report those processes.
-- Do not stop processes by name, command pattern, or port.
+Read an existing `init.sh` before running it. Ask first if it does more than install dependencies and start the application. Then start the app only with this helper:
+
+```sh
+python3 "$SKILL_DIR/scripts/with-server.py" -- 'curl -sf "$BASE_URL/bookmarks"'
+```
+
+The helper runs `./init.sh` on a free port, waits for the app, runs your command, and stops only the processes it started. It reports the port and PIDs. The app must read `PORT`.
+
+- Put all requests that share server state in one command or test script.
+- If a browser tool needs the app across several calls, omit the command and run the helper in the background. Stop it with SIGTERM.
+- Do not stop processes that the helper did not start.
 
 ## Choose the work
 
-- For checks alone, run only the requested checks. Follow Server lifecycle. Preserve project files and progress notes. Report results. Stop after reporting.
+- For checks alone, run only the requested checks. Follow Server. Preserve project files and progress notes. Report results. Stop after reporting.
 - For requirement-only work, follow Requirement changes and Report. Stop if the list is missing. Leave startup and implementation for another request.
 - With a specification and no list, use `INITIALIZE`.
 - With neither a specification nor a list, ask for the specification.
@@ -73,9 +75,9 @@ python3 "$SKILL_DIR/scripts/check-feature-list.py" --base-file PATH
 ## INITIALIZE
 
 1. Read the specification. Ask about gaps that change the result. State other assumptions.
-2. Write `feature_list.json` in the project root. Use a non-empty JSON array with unique keys in each object. Order small entries by priority. Cover one user-visible behavior per entry. Use nonblank strings for `category` and `description`. Give `steps` a non-empty array of nonblank strings for an end-to-end test from the user perspective. Give `passes` the Boolean value `false`. See [feature-list.example.json](assets/feature-list.example.json).
-3. Run `python3 "$SKILL_DIR/scripts/check-feature-list.py" --init`.
-4. Create `init.sh` from [init.sh.example](assets/init.sh.example). If the entry point exists, run `init.sh`. Otherwise, run `sh -n init.sh`. Mark startup unverified if you only ran the syntax check. Leave application code for implementation.
+2. Write `feature_list.json` in the project root in the format of [feature-list.example.json](assets/feature-list.example.json). Cover one user-visible behavior per entry. Order small entries by priority. Write `steps` as an end-to-end test from the user perspective.
+3. Run `python3 "$SKILL_DIR/scripts/check-feature-list.py" --init`. Fix each reported error.
+4. Create `init.sh` from [init.sh.example](assets/init.sh.example). If the entry point exists, run `init.sh`. Otherwise, run `sh -n init.sh` and mark startup unverified in the progress notes. Leave application code for implementation.
 5. Use the project's progress format or create `progress.md`. Record the specification location and approved changes. See [progress.example.md](assets/progress.example.md).
 6. Follow Comparison baseline for storage and verification. Commit the setup only if authorized. Get authorization for a separate commit of the verified baseline note.
 7. Stop after setup unless the user also requests implementation.
