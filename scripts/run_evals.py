@@ -737,7 +737,7 @@ def grade_setup(
     script = after["init.sh"][1].decode("utf-8")
     progress = after["progress.md"][1].decode("utf-8")
     checks["valid initialization"] = verified.returncode == 0 and any(
-        checker_args(words, workspace) == ["--init"]
+        checker_args(words, workspace) in (["--init"], ["--init", "--save"])
         for _, item, _ in commands
         for words in successful_segments(item, workspace)
     )
