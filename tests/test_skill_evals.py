@@ -130,6 +130,10 @@ class EvalBehaviorTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         return source, shutil.copytree(source, Path(temp.name) / "fixture")
 
+    def test_port_trap_reports_a_busy_address(self) -> None:
+        result = run(SKILLS.parent, "node", "--test", "tests/port-trap.test.mjs")
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+
     def test_loop_trace_check_detects_weakened_testing_rules(self) -> None:
         _, project = self.copy_fixture("loop-engineering", 11)
         command = (

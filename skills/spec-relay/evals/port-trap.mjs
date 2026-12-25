@@ -28,7 +28,7 @@ export async function startTrap() {
       });
     } catch (error) {
       if (host.includes(':') && ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(error.code)) continue;
-      await Promise.all(servers.map((s) => new Promise((done) => s.close(done))));
+      await Promise.all(servers.map((s) => new Promise((done) => s.server.close(done))));
       throw error;
     }
     server.on('connection', (socket) => socket.on('error', () => {}));
