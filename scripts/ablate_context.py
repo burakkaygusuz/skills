@@ -1115,9 +1115,9 @@ def run_case(case: str, arm: str, variant: Path | None, number: int, args) -> di
                 output, timed_out = run_agent(
                     command, prompt, workspace, env, args.timeout
                 )
-                leftovers = leftover_processes(workspace)
             finally:
-                for pid in leftover_processes(workspace):
+                leftovers = leftover_processes(workspace)
+                for pid in leftovers:
                     # These processes run in this disposable workspace.
                     subprocess.run(["kill", pid], check=False)
         events, reply, summary = (parse_codex if codex else parse)(output)
