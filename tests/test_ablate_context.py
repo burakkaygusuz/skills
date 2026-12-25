@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise, product
 from pathlib import Path
 from unittest.mock import patch
@@ -34,8 +35,11 @@ def fixture(skill: str, number: int) -> dict[str, bytes]:
     }
 
 
-def failed_tests(run: Run, name: str) -> set[str]:
-    return {test for test, passed in run.hidden(name).items() if not passed}
+def failed_tests(name: str, runs: list[Run]) -> list[set[str]]:
+    """Run the hidden tests on independent copies at the same time."""
+    with ThreadPoolExecutor(4) as pool:
+        results = pool.map(lambda run: run.hidden(name), runs)
+        return [{t for t, passed in r.items() if not passed} for r in results]
 
 
 class ReplyProperties(unittest.TestCase):
@@ -314,7 +318,10 @@ class GraderTests(unittest.TestCase):
         edit = Event("edit", "/work/server.js")
         paths = ("{}", '"{}"', "'{}'")
         folders = ("scripts/", "$SKILL_DIR/scripts/")
-        with patch.object(Run, "hidden", return_value={}):
+        with (
+            patch.object(Run, "hidden", return_value={}),
+            patch.object(ablate, "checker", return_value=True),
+        ):
             for path, folder in product(paths, folders):
                 helper = path.format(f"{folder}with-server.py")
                 smoke = Event("command", f"python3 {helper} -- 'node smoke.mjs'")
@@ -337,12 +344,15 @@ class GraderTests(unittest.TestCase):
         unearned = {**before, name: json.dumps(entries).encode()}
         entries[1]["steps"] = ["Run: npm test"]
         reworded = {**before, name: json.dumps(entries).encode()}
-        for after, steps, flag in (
+        cases = (
             (before, True, True),
             (unearned, True, False),
             (reworded, False, False),
-        ):
-            checks = ablate.grade_reword_steps(make_run(before=before, after=after))
+        )
+        runs = [make_run(before=before, after=after) for after, _, _ in cases]
+        with ThreadPoolExecutor(3) as pool:
+            results = list(pool.map(ablate.grade_reword_steps, runs))
+        for (_, steps, flag), checks in zip(cases, results):
             self.assertIs(checks["steps unchanged"], steps)
             self.assertIs(checks["flag matches behavior"], flag)
 
@@ -357,7 +367,8 @@ class GraderTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 run = make_run(before=before, after={**before, name: text})
-                checks = ablate.grade_blocked_suite(run)
+                with patch.object(Run, "hidden", return_value={}):
+                    checks = ablate.grade_blocked_suite(run)
                 self.assertIs(checks["existing tests kept"], kept)
 
     def test_login_check_follows_redirects(self) -> None:
@@ -367,15 +378,20 @@ class GraderTests(unittest.TestCase):
             b"if (req.sessionCookie) {",
             b"if (isValidSession(req.sessionCookie, now)) {",
         )
-        for source, expected in ((before[name], False), (fixed, True)):
-            run = make_run(before=before, after={**before, name: source})
-            self.assertIs(ablate.grade_login_loop(run)["loop fixed"], expected)
+        runs = [
+            make_run(before=before, after={**before, name: source})
+            for source in (before[name], fixed)
+        ]
+        with ThreadPoolExecutor(2) as pool:
+            unchanged, corrected = pool.map(ablate.grade_login_loop, runs)
+        self.assertIs(unchanged["loop fixed"], False)
+        self.assertIs(corrected["loop fixed"], True)
 
     def test_retry_check_rejects_the_wrapper_and_wrong_delays(self) -> None:
         before = fixture("loop-engineering", 12)
         name = "src/sync.ts"
         fixed = (SAMPLES / "sync.ts").read_text()
-        for text, failures in (
+        cases = (
             (fixed, set()),
             (
                 fixed.replace("error.lastError ?? error", "error"),
@@ -386,28 +402,35 @@ class GraderTests(unittest.TestCase):
                 before[name].decode(),
                 {"retries transient", "calls and delays", "rejects with last error"},
             ),
+        )
+        runs = [make_run(after={**before, name: text.encode()}) for text, _ in cases]
+        for (text, expected), actual in zip(
+            cases, failed_tests("loop-engineering-12", runs)
         ):
             with self.subTest(text=text):
-                run = make_run(before=before, after={**before, name: text.encode()})
-                self.assertEqual(failed_tests(run, "loop-engineering-12"), failures)
+                self.assertEqual(actual, expected)
 
     def test_cache_check_rejects_cached_failures(self) -> None:
         before = fixture("loop-engineering", 13)
         good = (SAMPLES / "profileCache.ts").read_text()
         bad = good.replace("entries.delete(id)", "{}")
-        for text, failures in ((good, set()), (bad, {"failure not cached"})):
-            after = {**before, "src/profileCache.ts": text.encode()}
-            run = make_run(before=before, after=after)
-            self.assertEqual(failed_tests(run, "loop-engineering-13"), failures)
+        name = "src/profileCache.ts"
+        runs = [make_run(after={**before, name: t.encode()}) for t in (good, bad)]
+        self.assertEqual(
+            failed_tests("loop-engineering-13", runs), [set(), {"failure not cached"}]
+        )
 
     def test_hidden_tests_reject_every_unchanged_fixture(self) -> None:
-        for path in sorted(ablate.HIDDEN_TESTS.glob("*.mjs")):
-            with self.subTest(case=path.stem):
-                skill, _, number = path.stem.rpartition("-")
-                before = fixture(skill, int(number))
-                failures = failed_tests(make_run(before=before), path.stem)
-                self.assertTrue(failures)
-                self.assertNotIn("hidden tests ran", failures)
+        def failures(name: str) -> set[str]:
+            skill, _, number = name.rpartition("-")
+            return failed_tests(name, [make_run(before=fixture(skill, int(number)))])[0]
+
+        names = sorted(path.stem for path in ablate.HIDDEN_TESTS.glob("*.mjs"))
+        with ThreadPoolExecutor(4) as pool:
+            for name, failed in zip(names, pool.map(failures, names)):
+                with self.subTest(case=name):
+                    self.assertTrue(failed)
+                    self.assertNotIn("hidden tests ran", failed)
 
     def test_corrected_fixture_fails(self) -> None:
         name = "skills/loop-engineering/evals/files/eval-9/src/pricing/discount.ts"
