@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/burakkaygusuz/skills/compare/v1.3.0...v1.3.1) (2026-12-26)
+
+
+### Performance Improvements
+
+* **checks:** run independent commands at the same time ([#13](https://github.com/burakkaygusuz/skills/issues/13)) ([6ab5cc0](https://github.com/burakkaygusuz/skills/commit/6ab5cc0475729ab543005e25a2adc512f3074ee5))
+
 ## [1.3.0](https://github.com/burakkaygusuz/skills/compare/v1.2.0...v1.3.0) (2026-12-24)
 
 
