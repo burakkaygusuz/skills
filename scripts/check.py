@@ -125,13 +125,15 @@ def unit_tests() -> tuple[bool, str]:
     if loader.errors:
         return False, "\n".join(map(str, loader.errors))
     ids = list(test_ids(suite))
-    count = min(8, os.cpu_count() or 1)
+    workers = min(8, os.cpu_count() or 1)
+    # Small parts keep slow tests from waiting for each other in one process.
+    count = 2 * workers
     commands = [
         [sys.executable, "-m", "unittest", *shard]
         for start in range(count)
         if (shard := ids[start::count])
     ]
-    with ThreadPoolExecutor(count) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         results = list(pool.map(run, commands))
     ran = sum(int(n) for _, out in results for n in re.findall(r"Ran (\d+) test", out))
     if ran != len(ids) or not ids:
@@ -140,15 +142,21 @@ def unit_tests() -> tuple[bool, str]:
     return not failures, "\n".join(failures)
 
 
+def git_output(command: Command) -> bytes:
+    return subprocess.check_output(command)
+
+
 def fingerprint() -> tuple[str, Path]:
     """Identify the files, HEAD, and tools. Return the path of the saved results."""
     git = ["git", "-C", str(ROOT)]
-    head = subprocess.check_output([*git, "rev-parse", "HEAD", "--git-path", "checks"])
-    names = subprocess.check_output(
-        [*git, "ls-files", "-coz", "--exclude-standard"], text=True
+    commands = (
+        [*git, "rev-parse", "HEAD", "--git-path", "checks"],
+        [*git, "ls-files", "-coz", "--exclude-standard"],
     )
+    with ThreadPoolExecutor() as pool:
+        head, listed = pool.map(git_output, commands)
     digest = hashlib.sha256(head)
-    for name in sorted(set(names.split("\0")) - {""}):
+    for name in sorted(set(os.fsdecode(listed).split("\0")) - {""}):
         path = ROOT / name
         content = path.read_bytes() if path.is_file() else b"missing"
         mode = path.stat().st_mode if path.exists() else 0
@@ -172,13 +180,24 @@ def install_claude() -> tuple[bool, str]:
     with tempfile.TemporaryDirectory() as home:
         env = {**os.environ, "CLAUDE_CONFIG_DIR": home}
         ok, output = run(["claude", "plugin", "marketplace", "add", str(ROOT)], env=env)
-        for name in skill_names() if ok else []:
+        names = skill_names() if ok else []
+        # Each installation changes the same files, so run them in order.
+        for name in names:
             plugin = f"{name}@{MARKETPLACE}"
             ok, output = run(["claude", "plugin", "install", plugin], env=env)
-            if ok:
-                ok, output = run(["claude", "plugin", "details", plugin], env=env)
-            if not ok or f"Skills (1)  {name}" not in output:
+            if not ok:
                 return False, f"{plugin} must install one skill.\n{output}"
+
+        def details(name: str) -> tuple[bool, str]:
+            return run(
+                ["claude", "plugin", "details", f"{name}@{MARKETPLACE}"], env=env
+            )
+
+        with ThreadPoolExecutor() as pool:
+            for name, (ok, output) in zip(names, pool.map(details, names)):
+                if not ok or f"Skills (1)  {name}" not in output:
+                    message = f"{name}@{MARKETPLACE} must install one skill."
+                    return False, f"{message}\n{output}"
         return ok, output
 
 
@@ -231,6 +250,7 @@ def main(arguments: list[str]) -> int:
     if not GITHUB and "--fresh" not in arguments and store.is_file():
         saved = json.loads(store.read_text())
         passed = set(saved["passed"]) if saved["state"] == state else set()
+    known = set(passed)
     failures = 0
     with ThreadPoolExecutor() as pool:
         results = {n: pool.submit(job) for n, job in jobs.items() if n not in passed}
@@ -246,7 +266,7 @@ def main(arguments: list[str]) -> int:
             elif name not in INSTALL:
                 passed.add(name)
     # A file that changed during the checks makes the results unusable.
-    if fingerprint()[0] == state:
+    if passed != known and fingerprint()[0] == state:
         store.write_text(json.dumps({"state": state, "passed": sorted(passed)}))
     return int(failures > 0)
 
