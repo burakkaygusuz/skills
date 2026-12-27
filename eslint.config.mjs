@@ -10,5 +10,10 @@ export default [
       sourceType: "module",
       globals: globals.node,
     },
+    rules: {
+      eqeqeq: "error",
+      "no-var": "error",
+      "prefer-const": "error",
+    },
   },
 ];

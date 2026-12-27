@@ -5,6 +5,7 @@ import sys
 import tempfile
 import types
 import unittest
+import xml.etree.ElementTree as ET
 from itertools import product
 from pathlib import Path
 
@@ -14,7 +15,13 @@ if "skills_ref" not in sys.modules:
     stub.__dict__["validate"] = lambda _path: []
     sys.modules["skills_ref"] = stub
 
-from scripts.validate_skills import check_independence, check_marketplace
+from scripts.validate_skills import (
+    check_frontmatter_standards,
+    check_independence,
+    check_markdown_links,
+    check_marketplace,
+    check_openai_yaml_icons,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ALPHA: dict = {"name": "alpha", "skills": ["./skills/alpha"]}
@@ -123,7 +130,249 @@ class CheckIndependenceTests(unittest.TestCase):
                 self.assertEqual(self.errors(content), [])
 
     def test_repository_skills_are_independent(self) -> None:
-        self.assertEqual(check_independence(ROOT / "skills", list(self.names)), [])
+        names = sorted(
+            path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")
+        )
+        self.assertTrue(names)
+        self.assertEqual(check_independence(ROOT / "skills", names), [])
+
+
+def validate_svg(path: Path) -> list[str]:
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        return [f"Invalid XML: {exc}"]
+    errors: list[str] = []
+    if root.tag.rsplit("}", 1)[-1] != "svg":
+        errors.append("Root element must be <svg>.")
+    if not (root.get("viewBox") or "").strip():
+        errors.append("Add a non-empty viewBox attribute to <svg>.")
+    if root.get("role") != "img":
+        errors.append('Add role="img" to <svg>.')
+    return errors
+
+
+class CheckFrontmatterStandardsTests(unittest.TestCase):
+    def errors(self, content: str) -> list[tuple[int | None, str]]:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "SKILL.md"
+            manifest.write_text(content, encoding="utf-8")
+            errors = check_frontmatter_standards([manifest])
+            self.assertTrue(all(path == manifest for path, _, _ in errors))
+            return [(line, message) for _, line, message in errors]
+
+    def test_valid_frontmatter(self) -> None:
+        for content in (
+            '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "1.0.0"\n---\n# Alpha\n',
+            "---\nname: alpha\nlicense: 'Apache-2.0'\nmetadata:\n  author: team\n  version: 2.3.4 # release\n...\n# Alpha\n",
+        ):
+            with self.subTest(content=content):
+                self.assertEqual(self.errors(content), [])
+
+    def test_invalid_frontmatter(self) -> None:
+        cases = (
+            ("# No frontmatter\n", 1, "Add YAML frontmatter"),
+            ("---\nname: alpha\nlicense: MIT\n", 1, "Close the YAML frontmatter"),
+            (
+                '---\nname: alpha\nmetadata:\n  version: "1.0.0"\n---\n',
+                1,
+                "Add a non-empty 'license' field",
+            ),
+            (
+                '---\nname: alpha\nlicense: ""\nmetadata:\n  version: "1.0.0"\n---\n',
+                3,
+                "Add a non-empty 'license' field",
+            ),
+            (
+                '---\nname: alpha\nlicense: null\nmetadata:\n  version: "1.0.0"\n---\n',
+                3,
+                "Add a non-empty 'license' field",
+            ),
+            (
+                "---\nname: alpha\nlicense: MIT\n---\n",
+                1,
+                "Add 'metadata.version' as a semver string",
+            ),
+            (
+                '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "1.0"\n---\n',
+                5,
+                "got '1.0'",
+            ),
+            (
+                '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "v1.0.0"\n---\n',
+                5,
+                "got 'v1.0.0'",
+            ),
+        )
+        for content, line, snippet in cases:
+            with self.subTest(content=content):
+                ((actual_line, message),) = self.errors(content)
+                self.assertEqual(actual_line, line)
+                self.assertIn(snippet, message)
+
+    def test_repository_manifests_pass(self) -> None:
+        manifests = sorted((ROOT / "skills").glob("*/SKILL.md"))
+        self.assertTrue(manifests)
+        self.assertEqual(check_frontmatter_standards(manifests), [])
+
+
+class CheckMarkdownLinksTests(unittest.TestCase):
+    def test_valid_and_ignored_links(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            skill = repo / "skills" / "alpha"
+            refs = skill / "references"
+            refs.mkdir(parents=True)
+            (refs / "guide.md").write_text("# Guide\n", encoding="utf-8")
+            (skill / "README.md").write_text(
+                "\n".join(
+                    [
+                        "[Guide](references/guide.md#section?tab=1)",
+                        "[Angle](<references/guide.md> 'Title')",
+                        "[Web](https://example.com/missing)",
+                        "[HTTP](http://example.com/missing)",
+                        "[Mail](mailto:test@example.com)",
+                        "[Anchor](#local)",
+                        "Inline `[bad](missing.md)` ignored.",
+                        "```markdown",
+                        "[fenced](missing.md)",
+                        "```",
+                        "~~~md",
+                        "[tilde](missing.md)",
+                        "~~~",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (skill / "SKILL.md").write_text("# Alpha\n", encoding="utf-8")
+            self.assertEqual(check_markdown_links(repo / "skills", repo), [])
+
+    def test_detects_broken_and_escaping_links(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            skill = repo / "skills" / "alpha"
+            refs = skill / "references"
+            refs.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(
+                "Line 1\n[Bad](nope.md)\n", encoding="utf-8"
+            )
+            (skill / "README.md").write_text(
+                "![Img](../../../outside.svg)\n", encoding="utf-8"
+            )
+            (refs / "detail.md").write_text("[Missing](gone.md)\n", encoding="utf-8")
+
+            errors = check_markdown_links(repo / "skills", repo)
+            found = {
+                (path.relative_to(repo).as_posix(), line): msg
+                for path, line, msg in errors
+            }
+            self.assertEqual(len(found), 3)
+            self.assertIn(
+                "Fix the broken relative link 'nope.md'.",
+                found[("skills/alpha/SKILL.md", 2)],
+            )
+            self.assertIn(
+                "Link targets must stay inside the repository root.",
+                found[("skills/alpha/README.md", 1)],
+            )
+            self.assertIn(
+                "Fix the broken relative link 'gone.md'.",
+                found[("skills/alpha/references/detail.md", 1)],
+            )
+
+    def test_repository_markdown_links_pass(self) -> None:
+        self.assertEqual(check_markdown_links(ROOT / "skills", ROOT), [])
+
+
+class CheckOpenaiYamlIconsTests(unittest.TestCase):
+    def test_allows_missing_or_valid_icons(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skills_dir = Path(directory)
+            skill = skills_dir / "alpha"
+            (skill / "agents").mkdir(parents=True)
+            (skill / "assets").mkdir(parents=True)
+            (skill / "assets" / "small.svg").write_text("<svg/>", encoding="utf-8")
+            (skill / "assets" / "large.png").write_bytes(b"png")
+            (skill / "agents" / "openai.yaml").write_text(
+                "\n".join(
+                    [
+                        "interface:",
+                        '  icon_small: "assets/small.svg"',
+                        "  icon_large: assets/large.png # comment",
+                        "  # icon_small: assets/ignored.svg",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            beta = skills_dir / "beta" / "agents"
+            beta.mkdir(parents=True)
+            (beta / "openai.yaml").write_text(
+                "interface:\n  display_name: Beta\n", encoding="utf-8"
+            )
+            self.assertEqual(check_openai_yaml_icons(skills_dir), [])
+
+    def test_detects_empty_missing_and_escaping_icons(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skills_dir = Path(directory)
+            yaml_path = skills_dir / "alpha" / "agents" / "openai.yaml"
+            yaml_path.parent.mkdir(parents=True)
+            yaml_path.write_text(
+                "\n".join(
+                    [
+                        "interface:",
+                        '  icon_small: ""',
+                        "  icon_large: assets/missing.png",
+                        "  icon_small: ../escape.svg",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            errors = check_openai_yaml_icons(skills_dir)
+            self.assertTrue(all(path == yaml_path for path, _, _ in errors))
+            by_line = {line: msg for _, line, msg in errors}
+            self.assertIn("or remove the empty field", by_line[2])
+            self.assertIn("The referenced icon file does not exist.", by_line[3])
+            self.assertIn("must stay inside the skill directory.", by_line[4])
+
+    def test_repository_openai_yaml_icons_pass(self) -> None:
+        self.assertEqual(check_openai_yaml_icons(ROOT / "skills"), [])
+
+
+class SvgIntegrityTests(unittest.TestCase):
+    def test_rejects_invalid_svgs(self) -> None:
+        cases = (
+            ("<svg><unclosed>", "Invalid XML"),
+            ('<div viewBox="0 0 10 10" role="img"/>', "Root element must be <svg>."),
+            (
+                '<svg xmlns="http://www.w3.org/2000/svg" role="img"/>',
+                "viewBox",
+            ),
+            (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
+                'role="img"',
+            ),
+            (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" role="presentation"/>',
+                'role="img"',
+            ),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, (content, snippet) in enumerate(cases):
+                path = Path(directory) / f"bad-{index}.svg"
+                path.write_text(content, encoding="utf-8")
+                with self.subTest(content=content):
+                    errors = validate_svg(path)
+                    self.assertTrue(any(snippet in err for err in errors), errors)
+
+    def test_repository_svgs_are_valid(self) -> None:
+        svgs = sorted((ROOT / "docs" / "images").glob("*.svg"))
+        self.assertTrue(svgs)
+        for svg in svgs:
+            with self.subTest(svg=svg.name):
+                self.assertEqual(validate_svg(svg), [])
 
 
 if __name__ == "__main__":

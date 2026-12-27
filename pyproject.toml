@@ -1,0 +1,6 @@
+[tool.ruff]
+extend-exclude = ["**/evals/files/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "UP"]
+ignore = ["E501", "B905"]
