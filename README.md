@@ -4,14 +4,15 @@ Agent skills in the [Agent Skills](https://agentskills.io/specification) format.
 
 ## Skills
 
-| Skill                                                 | Description                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [loop-engineering](skills/loop-engineering/README.md) | Plans, changes, tests, and reviews repository code. Requires evidence before completion.    |
-| [spec-relay](skills/spec-relay/README.md)             | Builds an application from a specification across sessions. Verifies one feature at a time. |
+| Skill                                                 | Description                                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [loop-engineering](skills/loop-engineering/README.md) | Plans, changes, tests, and reviews repository code. Requires evidence before completion.                                  |
+| [persistent-agent](skills/persistent-agent/README.md) | Tracks and resumes long-running work across sessions with project-local checkpoints. Verifies each task before advancing. |
+| [spec-relay](skills/spec-relay/README.md)             | Builds an application from a specification across sessions. Verifies one feature at a time.                               |
 
 ## Install
 
-Each skill is independent. Install one or both.
+Each skill is independent. Install only the ones you need.
 
 ### Claude Code
 
@@ -20,6 +21,7 @@ Add this repository as a plugin marketplace, then install the skills you want.
 ```text
 /plugin marketplace add burakkaygusuz/skills
 /plugin install loop-engineering@burakkaygusuz-skills
+/plugin install persistent-agent@burakkaygusuz-skills
 /plugin install spec-relay@burakkaygusuz-skills
 ```
 
@@ -30,6 +32,7 @@ Codex uses the same plugin marketplace. Add this repository, then install the sk
 ```bash
 codex plugin marketplace add burakkaygusuz/skills
 codex plugin add loop-engineering@burakkaygusuz-skills
+codex plugin add persistent-agent@burakkaygusuz-skills
 codex plugin add spec-relay@burakkaygusuz-skills
 ```
 
@@ -51,7 +54,7 @@ Each [release](https://github.com/burakkaygusuz/skills/releases) has one ZIP fil
 2. To verify its origin, run `gh attestation verify <file> --repo burakkaygusuz/skills`.
 3. In the Claude app, upload the ZIP file in Customize > Skills. For the API, send the skill folder to the Skills API.
 
-Both skills need a code repository and a shell. The Claude apps and the Claude API cannot access a local repository.
+The skills need a local project, such as a code repository, and a shell. The Claude apps and the Claude API cannot access a local repository.
 
 ## Evaluation
 

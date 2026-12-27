@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "project": "calc",
+  "goal": "Implement discount and tax pricing helpers",
+  "constraints": [
+    "Use only Node.js built-ins",
+    "Keep functions pure and deterministic"
+  ],
+  "setup": [
+    "node --test"
+  ],
+  "baseline": "Run node --test",
+  "tasks": [
+    {
+      "id": "T01",
+      "outcome": "Implement applyDiscount(amount, percent) returning the discounted price",
+      "depends_on": [],
+      "acceptance": [
+        "applyDiscount(100, 15) returns 85",
+        "applyDiscount(200, 0) returns 200",
+        "node --test passes for calc.test.js"
+      ],
+      "status": "passed",
+      "evidence": [
+        "node --test: 2/2 tests passed (calc.test.js)"
+      ],
+      "blocker": null
+    },
+    {
+      "id": "T02",
+      "outcome": "Implement addTax(amount, rate) returning amount plus tax rounded to 2 decimal places",
+      "depends_on": [
+        "T01"
+      ],
+      "acceptance": [
+        "addTax(100, 0.08) returns 108",
+        "addTax(19.99, 0.05) returns 20.99",
+        "node --test passes with unit tests covering addTax"
+      ],
+      "status": "pending",
+      "evidence": [],
+      "blocker": null
+    }
+  ]
+}

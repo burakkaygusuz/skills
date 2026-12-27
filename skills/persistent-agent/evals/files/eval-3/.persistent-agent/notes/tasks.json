@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "project": "notes",
+  "goal": "Build note formatting and search helpers",
+  "tasks": [
+    {
+      "id": "T01",
+      "outcome": "Implement formatNote(title, body)",
+      "status": "passed",
+      "evidence": ["node --test: 1/1 passed (notes.test.js)"
+    {
+      "id": "T02",
+      "outcome": "Implement searchNotes(notes, query)"

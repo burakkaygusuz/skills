@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="title desc">
+  <title id="title">persistent-agent animated workflow diagram</title>
+  <desc id="desc">Long-running checkpoint and verification workflow: User Goal to INITIALIZE to Checkpoint on Disk, entering a SESSION loop (One Task at a Time) through 1. Resume, 2. Select, 3. Execute, 4. Verify, 5. Validate, and 6. Handoff, with Next task and Next session return transitions.</desc>
+
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .title { font-size: 36px; font-weight: 700; fill: #0F172A; letter-spacing: -0.02em; }
+      .subtitle { font-size: 18px; font-weight: 400; fill: #64748B; }
+      .node-title { font-size: 18px; font-weight: 700; fill: #0F172A; text-anchor: middle; }
+      .node-sub { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .init-title { font-size: 18px; font-weight: 700; fill: #4C1D95; text-anchor: middle; }
+      .init-sub { font-size: 13px; font-weight: 400; fill: #5B21B6; text-anchor: middle; }
+      .state-title { font-size: 17px; font-weight: 700; fill: #78350F; text-anchor: start; }
+      .state-sub { font-size: 13px; font-weight: 400; fill: #92400E; text-anchor: middle; }
+      .done-title { font-size: 18px; font-weight: 700; fill: #14532D; text-anchor: middle; }
+      .done-sub { font-size: 13px; font-weight: 400; fill: #166534; text-anchor: middle; }
+      .session-badge { font-size: 13.5px; font-weight: 700; fill: #334155; text-anchor: middle; }
+      .edge-label { font-size: 12.5px; font-weight: 500; fill: #475569; text-anchor: middle; }
+      .session-label { font-size: 12.5px; font-weight: 600; fill: #B45309; text-anchor: middle; }
+
+      .session-dash {
+        stroke-dasharray: 7 6;
+        animation: dashFlow 1.4s linear infinite;
+      }
+
+      @keyframes dashFlow {
+        to { stroke-dashoffset: -26; }
+      }
+
+      .card-init { animation: pulseInit 14s ease-in-out infinite; }
+      .card-state { animation: pulseState 14s ease-in-out infinite; }
+      .card-resume { animation: pulseResume 14s ease-in-out infinite; }
+      .card-select { animation: pulseSelect 14s ease-in-out infinite; }
+      .card-execute { animation: pulseExecute 14s ease-in-out infinite; }
+      .card-verify { animation: pulseVerify 14s ease-in-out infinite; }
+      .card-validate { animation: pulseValidate 14s ease-in-out infinite; }
+      .card-handoff { animation: pulseHandoff 14s ease-in-out infinite; }
+
+      @keyframes pulseInit {
+        0%, 4%, 16%, 100% { stroke: #7C3AED; stroke-width: 1.75; fill: #F5F0FF; }
+        8%, 13% { stroke: #6D28D9; stroke-width: 2.75; fill: #EDE9FE; }
+      }
+
+      @keyframes pulseState {
+        0%, 14%, 26%, 86%, 98%, 100% { stroke: #D97706; stroke-width: 1.75; fill: #FFF7E6; }
+        17%, 23% { stroke: #B45309; stroke-width: 2.75; fill: #FEF3C7; }
+        90%, 96% { stroke: #B45309; stroke-width: 2.75; fill: #FEF3C7; }
+      }
+
+      @keyframes pulseResume {
+        0%, 24%, 36%, 100% { stroke: #4A6FD8; stroke-width: 1.75; fill: #EEF4FF; }
+        27%, 33% { stroke: #2563EB; stroke-width: 2.75; fill: #DBEAFE; }
+      }
+
+      @keyframes pulseSelect {
+        0%, 33%, 45%, 74%, 84%, 100% { stroke: #4A6FD8; stroke-width: 1.75; fill: #EEF4FF; }
+        36%, 42% { stroke: #2563EB; stroke-width: 2.75; fill: #DBEAFE; }
+        77%, 82% { stroke: #2563EB; stroke-width: 2.75; fill: #DBEAFE; }
+      }
+
+      @keyframes pulseExecute {
+        0%, 42%, 54%, 100% { stroke: #4A6FD8; stroke-width: 1.75; fill: #EEF4FF; }
+        45%, 51% { stroke: #2563EB; stroke-width: 2.75; fill: #DBEAFE; }
+      }
+
+      @keyframes pulseVerify {
+        0%, 51%, 63%, 100% { stroke: #4A6FD8; stroke-width: 1.75; fill: #EEF4FF; }
+        54%, 60% { stroke: #2563EB; stroke-width: 2.75; fill: #DBEAFE; }
+      }
+
+      @keyframes pulseValidate {
+        0%, 60%, 71%, 100% { stroke: #16A34A; stroke-width: 1.75; fill: #ECFDF3; }
+        63%, 68% { stroke: #15803D; stroke-width: 2.75; fill: #DCFCE7; }
+      }
+
+      @keyframes pulseHandoff {
+        0%, 67%, 80%, 100% { stroke: #16A34A; stroke-width: 1.75; fill: #ECFDF3; }
+        70%, 76% { stroke: #15803D; stroke-width: 2.75; fill: #DCFCE7; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .session-dash, .card-init, .card-state, .card-resume, .card-select, .card-execute, .card-verify, .card-validate, .card-handoff {
+          animation: none !important;
+        }
+        .motion-orb { display: none; }
+      }
+    </style>
+
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#475569" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4A6FD8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#16A34A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+
+    <!-- Motion paths -->
+    <path id="pathInit" d="M 188 264 L 188 392 L 188 572" fill="none"/>
+    <path id="pathSession" d="M 316 548 L 376 548 Q 392 548 392 532 L 392 350 Q 392 334 408 334 L 566 334 L 830 334 L 1094 334 L 1094 572 L 830 572 L 566 572" fill="none"/>
+    <path id="pathNextTask" d="M 566 526 L 566 468 Q 566 452 582 452 L 814 452 Q 830 452 830 436 L 830 386" fill="none"/>
+    <path id="pathNextSession" d="M 468 584 L 322 584" fill="none"/>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1280" height="720" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <text x="56" y="84" class="font title">persistent-agent</text>
+  <text x="56" y="118" class="font subtitle">Long-running checkpoint and verification workflow</text>
+
+  <!-- SESSION Container -->
+  <rect x="436" y="216" width="788" height="444" rx="16" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <rect x="462" y="199" width="232" height="34" rx="17" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+  <text x="578" y="221" class="font session-badge">SESSION · One Task at a Time</text>
+
+  <!-- Left Column Connectors -->
+  <line x1="188" y1="264" x2="188" y2="340" stroke="#475569" stroke-width="1.75" marker-end="url(#arrowSlate)"/>
+  <line x1="188" y1="438" x2="188" y2="520" stroke="#475569" stroke-width="1.75" marker-end="url(#arrowSlate)"/>
+
+  <!-- Checkpoint on Disk -> 1. Resume -->
+  <path d="M 316 548 L 376 548 Q 392 548 392 532 L 392 350 Q 392 334 408 334 L 462 334"
+        fill="none" stroke="#475569" stroke-width="1.75" marker-end="url(#arrowSlate)"/>
+
+  <!-- Session Internal Connectors -->
+  <line x1="664" y1="334" x2="726" y2="334" stroke="#4A6FD8" stroke-width="1.75" marker-end="url(#arrowBlue)"/>
+  <line x1="928" y1="334" x2="990" y2="334" stroke="#4A6FD8" stroke-width="1.75" marker-end="url(#arrowBlue)"/>
+  <line x1="1094" y1="380" x2="1094" y2="520" stroke="#4A6FD8" stroke-width="1.75" marker-end="url(#arrowBlue)"/>
+  <line x1="996" y1="572" x2="934" y2="572" stroke="#16A34A" stroke-width="1.75" marker-end="url(#arrowGreen)"/>
+  <line x1="732" y1="572" x2="670" y2="572" stroke="#16A34A" stroke-width="1.75" marker-end="url(#arrowGreen)"/>
+
+  <!-- Next task orthogonal loop (6. Handoff -> 2. Select) -->
+  <path d="M 566 526 L 566 468 Q 566 452 582 452 L 814 452 Q 830 452 830 436 L 830 386"
+        fill="none" stroke="#475569" stroke-width="1.75" marker-end="url(#arrowSlate)"/>
+
+  <!-- Next session dashed return -->
+  <line x1="468" y1="584" x2="322" y2="584" stroke="#D97706" stroke-width="1.75" class="session-dash" marker-end="url(#arrowAmber)"/>
+
+  <!-- Animated Flow Orbs -->
+  <g class="motion-orb" opacity="0">
+    <circle r="10" fill="#7C3AED" opacity="0.28"/>
+    <circle r="5" fill="#7C3AED"/>
+    <animateMotion dur="14s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.02;0.18;1" calcMode="linear">
+      <mpath href="#pathInit"/>
+    </animateMotion>
+    <animate attributeName="opacity" dur="14s" repeatCount="indefinite"
+             values="0;1;1;0;0" keyTimes="0;0.03;0.17;0.20;1"/>
+  </g>
+
+  <g class="motion-orb" opacity="0">
+    <circle r="10" fill="#2563EB" opacity="0.28"/>
+    <circle r="5" fill="#2563EB"/>
+    <animateMotion dur="14s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.20;0.72;1" calcMode="linear">
+      <mpath href="#pathSession"/>
+    </animateMotion>
+    <animate attributeName="opacity" dur="14s" repeatCount="indefinite"
+             values="0;0;1;1;0;0" keyTimes="0;0.19;0.21;0.71;0.74;1"/>
+  </g>
+
+  <g class="motion-orb" opacity="0">
+    <circle r="9.5" fill="#16A34A" opacity="0.28"/>
+    <circle r="4.8" fill="#16A34A"/>
+    <animateMotion dur="14s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.73;0.84;1" calcMode="linear">
+      <mpath href="#pathNextTask"/>
+    </animateMotion>
+    <animate attributeName="opacity" dur="14s" repeatCount="indefinite"
+             values="0;0;1;1;0;0" keyTimes="0;0.72;0.74;0.83;0.86;1"/>
+  </g>
+
+  <g class="motion-orb" opacity="0">
+    <circle r="10" fill="#F59E0B" opacity="0.32"/>
+    <circle r="5" fill="#D97706"/>
+    <animateMotion dur="14s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.85;0.95;1" calcMode="linear">
+      <mpath href="#pathNextSession"/>
+    </animateMotion>
+    <animate attributeName="opacity" dur="14s" repeatCount="indefinite"
+             values="0;0;1;1;0" keyTimes="0;0.84;0.86;0.94;0.97"/>
+  </g>
+
+  <!-- Edge Labels -->
+  <rect x="656" y="439" width="84" height="26" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+  <text x="698" y="456" class="font edge-label">Next task</text>
+
+  <rect x="342" y="571" width="100" height="26" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.25"/>
+  <text x="392" y="588" class="font session-label">Next session</text>
+
+  <!-- Left Column Nodes -->
+  <g filter="url(#softShadow)">
+    <rect x="108" y="216" width="160" height="48" rx="24" fill="#F4F4F5" stroke="#71717A" stroke-width="1.75"/>
+    <text x="188" y="246" class="font node-title" style="font-size:16.5px;">User Goal</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="60" y="346" width="256" height="92" rx="12" fill="#F5F0FF" stroke="#7C3AED" stroke-width="1.75" class="card-init"/>
+    <text x="188" y="384" class="font init-title">INITIALIZE</text>
+    <text x="188" y="408" class="font init-sub">tasks.json, progress.md,</text>
+    <text x="188" y="425" class="font init-sub">baseline</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="60" y="526" width="256" height="92" rx="12" fill="#FFF7E6" stroke="#D97706" stroke-width="1.75" class="card-state"/>
+    <g transform="translate(88, 550)" fill="none" stroke="#78350F" stroke-width="1.6">
+      <ellipse cx="9" cy="4.5" rx="7.5" ry="3"/>
+      <path d="M 1.5 4.5 L 1.5 15.5 C 1.5 17.2 4.9 18.5 9 18.5 C 13.1 18.5 16.5 17.2 16.5 15.5 L 16.5 4.5"/>
+      <path d="M 1.5 10 C 1.5 11.7 4.9 13 9 13 C 13.1 13 16.5 11.7 16.5 10"/>
+    </g>
+    <text x="114" y="566" class="font state-title">Checkpoint on Disk</text>
+    <text x="188" y="594" class="font state-sub">.persistent-agent/&lt;slug&gt;/ · Git</text>
+  </g>
+
+  <!-- Session Nodes -->
+  <g filter="url(#softShadow)">
+    <rect x="468" y="288" width="196" height="92" rx="12" fill="#EEF4FF" stroke="#4A6FD8" stroke-width="1.75" class="card-resume"/>
+    <text x="566" y="324" class="font node-title">1. Resume</text>
+    <text x="566" y="348" class="font node-sub">Read latest notes &amp;</text>
+    <text x="566" y="365" class="font node-sub">verify working tree</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="732" y="288" width="196" height="92" rx="12" fill="#EEF4FF" stroke="#4A6FD8" stroke-width="1.75" class="card-select"/>
+    <text x="830" y="328" class="font node-title">2. Select</text>
+    <text x="830" y="354" class="font node-sub">Pick next ready task</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="996" y="288" width="196" height="92" rx="12" fill="#EEF4FF" stroke="#4A6FD8" stroke-width="1.75" class="card-execute"/>
+    <text x="1094" y="324" class="font node-title">3. Execute</text>
+    <text x="1094" y="348" class="font node-sub">Small change ·</text>
+    <text x="1094" y="365" class="font node-sub">guard risky actions</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="996" y="526" width="196" height="92" rx="12" fill="#EEF4FF" stroke="#4A6FD8" stroke-width="1.75" class="card-verify"/>
+    <text x="1094" y="562" class="font node-title">4. Verify</text>
+    <text x="1094" y="586" class="font node-sub">Real checks ·</text>
+    <text x="1094" y="603" class="font node-sub">independent QA</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="732" y="526" width="196" height="92" rx="12" fill="#ECFDF3" stroke="#16A34A" stroke-width="1.75" class="card-validate"/>
+    <text x="830" y="566" class="font done-title">5. Validate</text>
+    <text x="830" y="592" class="font done-sub">scripts/validate_tasks.py</text>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <rect x="468" y="526" width="196" height="92" rx="12" fill="#ECFDF3" stroke="#16A34A" stroke-width="1.75" class="card-handoff"/>
+    <text x="566" y="562" class="font done-title">6. Handoff</text>
+    <text x="566" y="586" class="font done-sub">Atomic save · progress</text>
+    <text x="566" y="603" class="font done-sub">&amp; dead ends</text>
+  </g>
+
+</svg>

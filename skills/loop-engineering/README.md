@@ -2,7 +2,7 @@
 
 Loop Engineering plans, changes, tests, and reviews repository code. It covers small edits, multi-session work, release sign-off, and changes to agent instructions. Plans and read-only reviews leave files unchanged. Visible UI changes require rendered verification.
 
-![Loop Engineering workflow with a corrective loop](../../docs/images/loop-engineering-workflow-v2.svg)
+![Loop Engineering workflow with a corrective loop](../../docs/images/loop-engineering-workflow.svg)
 
 ## Evaluation
 

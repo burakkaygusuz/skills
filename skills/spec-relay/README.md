@@ -2,7 +2,7 @@
 
 Spec Relay builds an application from a large specification across sessions. It uses a feature list and progress notes to resume work. It verifies each feature with an end-to-end test.
 
-![Spec Relay setup and continuation workflow](../../docs/images/spec-relay-workflow-v2.svg)
+![Spec Relay setup and continuation workflow](../../docs/images/spec-relay-workflow.svg)
 
 Spec Relay compares list changes with the last approved list. The comparison allows changes to `passes` only. The checker saves the approved list as a Git object under `refs/spec-relay/`, so it needs no commit. A project without Git needs an approved private copy instead. Setup can finish without a durable baseline, but continuation needs one before edits.
 

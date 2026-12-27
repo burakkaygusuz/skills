@@ -1,0 +1,82 @@
+[
+  {
+    "query": "pick up where you left off on the database migration, the checkpoint folder is in .persistent-agent/db-migration",
+    "should_trigger": true
+  },
+  {
+    "query": "we have a big API v2 migration that will take several sessions. set up project-local checkpoints and start the first task",
+    "should_trigger": true
+  },
+  {
+    "query": "save progress and write a clean handoff note before we reset context so the next session can continue",
+    "should_trigger": true
+  },
+  {
+    "query": "resume the research report from yesterday. check what's already verified in tasks.json and finish the next section",
+    "should_trigger": true
+  },
+  {
+    "query": "our last session timed out halfway through the billing refactor. inspect the saved checkpoint, check what actually works, and keep going",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm writing a 30-page security audit across multiple sessions. track each section with acceptance checks so nothing gets skipped",
+    "should_trigger": true
+  },
+  {
+    "query": "keep working through the remaining tasks in .persistent-agent/auth-cleanup/tasks.json and stop if anything needs approval",
+    "should_trigger": true
+  },
+  {
+    "query": "handoff time — checkpoint what we finished, log the dead ends we hit, and tell me the exact next step for tomorrow",
+    "should_trigger": true
+  },
+  {
+    "query": "continue the interrupted localization task from last week, verify the previously passed steps still hold",
+    "should_trigger": true
+  },
+  {
+    "query": "start a multi-session upgrade from Node 18 to Node 22 with a tracked task list and progress log in this repo",
+    "should_trigger": true
+  },
+  {
+    "query": "what does git rebase --onto do? explain with a quick example",
+    "should_trigger": false
+  },
+  {
+    "query": "fix the typo in README.md line 12 where 'teh' should be 'the'",
+    "should_trigger": false
+  },
+  {
+    "query": "convert this JSON snippet to YAML",
+    "should_trigger": false
+  },
+  {
+    "query": "write a one-liner bash command to find files larger than 50MB",
+    "should_trigger": false
+  },
+  {
+    "query": "why am I getting a CORS error when calling localhost:3000 from localhost:5173?",
+    "should_trigger": false
+  },
+  {
+    "query": "summarize the difference between PUT and PATCH in HTTP",
+    "should_trigger": false
+  },
+  {
+    "query": "add a null guard on line 18 of utils.js so it doesn't throw on undefined",
+    "should_trigger": false
+  },
+  {
+    "query": "format this SQL query so it's easier to read",
+    "should_trigger": false
+  },
+  {
+    "query": "how do I check which process is listening on port 8080 on macOS?",
+    "should_trigger": false
+  },
+  {
+    "query": "draft a two-sentence Slack message letting the team know the staging deploy is done",
+    "should_trigger": false
+  }
+]

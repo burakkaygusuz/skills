@@ -8,6 +8,8 @@ description: >-
   Skip isolated changes, bug fixes, refactors, reviews, and plans.
 license: MIT
 compatibility: Requires Python 3. Git is optional.
+metadata:
+  version: "1.0.0"
 ---
 # Spec Relay
 

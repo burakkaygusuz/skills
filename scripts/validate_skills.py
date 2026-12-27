@@ -13,6 +13,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 # Provided at runtime via `uv run --with skills-ref==0.1.1`.
 from skills_ref import validate  # ty: ignore[import-not-found]
@@ -129,6 +130,295 @@ def check_independence(skills_dir: Path, names: list[str]) -> list[Error]:
     return errors
 
 
+_SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$")
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+_INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+_MD_LINK_RE = re.compile(r"\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)")
+_ICON_RE = re.compile(r"^\s*(icon_small|icon_large):\s*(.*)$")
+
+
+def _strip_yaml_scalar(raw: str) -> str:
+    text = raw.strip()
+    if len(text) >= 2 and text[0] in {'"', "'"} and text[0] == text[-1]:
+        return text[1:-1].strip()
+    if text and text[0] in {'"', "'"}:
+        quote = text[0]
+        end = text.find(quote, 1)
+        if end != -1:
+            return text[1:end].strip()
+    return text.split("#", 1)[0].strip()
+
+
+def check_frontmatter_standards(manifests: list[Path]) -> list[Error]:
+    errors: list[Error] = []
+    for manifest in manifests:
+        try:
+            lines = manifest.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            errors.append((manifest, None, f"Cannot read SKILL.md: {exc}."))
+            continue
+        if not lines or lines[0].strip() != "---":
+            errors.append(
+                (
+                    manifest,
+                    1,
+                    "Add YAML frontmatter with 'license' and 'metadata.version' (e.g. \"1.0.0\").",
+                )
+            )
+            continue
+        close_index = next(
+            (
+                index
+                for index in range(1, len(lines))
+                if lines[index].strip() in {"---", "..."}
+            ),
+            None,
+        )
+        if close_index is None:
+            errors.append(
+                (
+                    manifest,
+                    1,
+                    "Close the YAML frontmatter with '---' and include 'license' and 'metadata.version' (e.g. \"1.0.0\").",
+                )
+            )
+            continue
+
+        license_entry: tuple[int, str] | None = None
+        version_entry: tuple[int, str] | None = None
+        in_metadata = False
+        metadata_indent: int | None = None
+
+        for index in range(1, close_index):
+            line = lines[index]
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if in_metadata:
+                if indent == 0:
+                    in_metadata = False
+                else:
+                    if metadata_indent is None:
+                        metadata_indent = indent
+                    if indent == metadata_indent and (
+                        match := re.match(r"^version:\s*(.*)$", stripped)
+                    ):
+                        version_entry = (index + 1, _strip_yaml_scalar(match.group(1)))
+                    continue
+            if indent == 0:
+                if match := re.match(r"^license:\s*(.*)$", stripped):
+                    license_entry = (index + 1, _strip_yaml_scalar(match.group(1)))
+                elif re.match(r"^metadata:\s*(?:#.*)?$", stripped):
+                    in_metadata = True
+                    metadata_indent = None
+
+        if license_entry is None or license_entry[1].lower() in {"", "null", "~"}:
+            errors.append(
+                (
+                    manifest,
+                    license_entry[0] if license_entry else 1,
+                    "Add a non-empty 'license' field to SKILL.md frontmatter.",
+                )
+            )
+        if version_entry is None or version_entry[1].lower() in {"", "null", "~"}:
+            errors.append(
+                (
+                    manifest,
+                    version_entry[0] if version_entry else 1,
+                    "Add 'metadata.version' as a semver string (e.g. \"1.0.0\") in SKILL.md frontmatter.",
+                )
+            )
+        elif not _SEMVER_RE.match(version_entry[1]):
+            errors.append(
+                (
+                    manifest,
+                    version_entry[0],
+                    (
+                        "Set 'metadata.version' to a semver string"
+                        f" (MAJOR.MINOR.PATCH, e.g. \"1.0.0\"), got '{version_entry[1]}'."
+                    ),
+                )
+            )
+    return errors
+
+
+def check_markdown_links(
+    skills_dir: Path, repo_root: Path | None = None
+) -> list[Error]:
+    root = (repo_root or skills_dir.resolve().parent).resolve()
+    files = sorted(
+        list(skills_dir.glob("*/SKILL.md"))
+        + list(skills_dir.glob("*/README.md"))
+        + list(skills_dir.glob("*/references/*.md"))
+    )
+    errors: list[Error] = []
+    for md_file in files:
+        try:
+            lines = md_file.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            errors.append((md_file, None, f"Cannot read Markdown file: {exc}."))
+            continue
+        fence_char = ""
+        fence_len = 0
+        for line_number, line in enumerate(lines, 1):
+            fence_match = _FENCE_RE.match(line)
+            if not fence_char:
+                if fence_match:
+                    fence_char = fence_match.group(1)[0]
+                    fence_len = len(fence_match.group(1))
+                    continue
+            else:
+                if (
+                    fence_match
+                    and fence_match.group(1)[0] == fence_char
+                    and len(fence_match.group(1)) >= fence_len
+                    and fence_match.group(2).strip() == ""
+                ):
+                    fence_char = ""
+                    fence_len = 0
+                continue
+
+            cleaned = _INLINE_CODE_RE.sub("", line)
+            for match in _MD_LINK_RE.finditer(cleaned):
+                raw = match.group(1)
+                target = raw[1:-1].strip() if raw.startswith("<") else raw
+                if not target or target.startswith(
+                    ("http://", "https://", "mailto:", "#")
+                ):
+                    continue
+                rel = target.split("#", 1)[0].split("?", 1)[0]
+                if not rel:
+                    continue
+                resolved = (md_file.parent / unquote(rel)).resolve()
+                if not resolved.is_relative_to(root):
+                    errors.append(
+                        (
+                            md_file,
+                            line_number,
+                            (
+                                f"Fix the relative link '{rel}'."
+                                " Link targets must stay inside the repository root."
+                            ),
+                        )
+                    )
+                elif not resolved.exists():
+                    errors.append(
+                        (
+                            md_file,
+                            line_number,
+                            (
+                                f"Fix the broken relative link '{rel}'."
+                                " The target file does not exist."
+                            ),
+                        )
+                    )
+    return errors
+
+
+def check_readme(manifests: list[Path], readme: Path) -> list[Error]:
+    text = readme.read_text(encoding="utf-8")
+    return [
+        (readme, None, f"Add the skill '{name}' to {place}.")
+        for name in (manifest.parent.name for manifest in manifests)
+        for place, needle in (
+            ("the skill table", f"](skills/{name}/"),
+            ("the Claude Code install commands", f"/plugin install {name}@"),
+            ("the Codex install commands", f"codex plugin add {name}@"),
+        )
+        if needle not in text
+    ]
+
+
+# The lookahead reads the rest of the line, so a second script on it also matches.
+_SCRIPT_RE = re.compile(
+    r"(?<![\w.-])scripts/([\w./-]+\.(?:py|m?js|sh))(?![\w-]|\.\w)(?=([^`\n]*))"
+)
+# The words after these belong to another command.
+_NEXT_COMMAND_RE = re.compile(r"\s(?:--|#|\|\|?|&&)\s|;|\bscripts/")
+
+
+def check_script_references(skills_dir: Path) -> list[Error]:
+    """Check that each script and option in the agent text exists."""
+    errors: list[Error] = []
+    files = [*skills_dir.glob("*/SKILL.md"), *skills_dir.glob("*/references/*.md")]
+    for file in sorted(files):
+        skill = skills_dir / file.relative_to(skills_dir).parts[0]
+        lines = file.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            for name, rest in _SCRIPT_RE.findall(line):
+                script = skill / "scripts" / name
+                if not script.is_file():
+                    message = f"Fix 'scripts/{name}'. The skill has no such script."
+                    errors.append((file, number, message))
+                    continue
+                own = _NEXT_COMMAND_RE.split(rest)[0]
+                source = script.read_text(encoding="utf-8")
+                errors += [
+                    (
+                        file,
+                        number,
+                        f"Fix '{option}'. scripts/{name} has no such option.",
+                    )
+                    for option in re.findall(r"(?<![\w-])--[a-z][\w-]*", own)
+                    if f'"{option}"' not in source
+                ]
+    return errors
+
+
+def check_openai_yaml_icons(skills_dir: Path) -> list[Error]:
+    errors: list[Error] = []
+    for yaml_path in sorted(skills_dir.glob("*/agents/openai.yaml")):
+        try:
+            lines = yaml_path.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            errors.append((yaml_path, None, f"Cannot read openai.yaml: {exc}."))
+            continue
+        skill_dir = yaml_path.parent.parent.resolve()
+        for line_number, line in enumerate(lines, 1):
+            match = _ICON_RE.match(line)
+            if not match:
+                continue
+            key = match.group(1)
+            value = _strip_yaml_scalar(match.group(2))
+            if value.lower() in {"", "null", "~"}:
+                errors.append(
+                    (
+                        yaml_path,
+                        line_number,
+                        (
+                            f"Set a valid file path for '{key}' inside"
+                            f" '{yaml_path.parent.parent.name}/' or remove the empty field."
+                        ),
+                    )
+                )
+                continue
+            resolved = (skill_dir / value).resolve()
+            if not resolved.is_relative_to(skill_dir):
+                errors.append(
+                    (
+                        yaml_path,
+                        line_number,
+                        (
+                            f"Fix '{key}' path '{value}'."
+                            " Icon files must stay inside the skill directory."
+                        ),
+                    )
+                )
+            elif not resolved.is_file():
+                errors.append(
+                    (
+                        yaml_path,
+                        line_number,
+                        (
+                            f"Fix '{key}' path '{value}'."
+                            " The referenced icon file does not exist."
+                        ),
+                    )
+                )
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate skills, marketplace parity, and skill independence."
@@ -153,6 +443,11 @@ def main(argv: list[str] | None = None) -> int:
     ]
     errors += check_marketplace(manifests, catalog)
     errors += check_independence(skills_dir, names)
+    errors += check_frontmatter_standards(manifests)
+    errors += check_markdown_links(skills_dir)
+    errors += check_openai_yaml_icons(skills_dir)
+    errors += check_readme(manifests, Path("README.md"))
+    errors += check_script_references(skills_dir)
 
     for path, line, message in errors:
         print(format_error(path, message, line, github=args.github))

@@ -27,14 +27,35 @@ MARKETPLACE = "burakkaygusuz-skills"
 GITHUB = os.environ.get("GITHUB_ACTIONS") == "true"
 ANNOTATE = ["--output-format=github"] if GITHUB else []
 
+
+def repository_files(*patterns: str) -> list[str]:
+    paths = {path for pattern in patterns for path in ROOT.glob(pattern)}
+    return sorted(path.relative_to(ROOT).as_posix() for path in paths)
+
+
 Command = list[str]
 # Each check is a list of commands that run in order.
 CHECKS: dict[str, dict[str, list[Command]]] = {
     "lint": {
         "ruff check": [["uvx", "ruff@0.17.8", "check", *ANNOTATE]],
         "ruff format": [["uvx", "ruff@0.17.8", "format", "--check"]],
-        "types": [["uvx", "ty@1.4.0", "check", *ANNOTATE]],
-        "shell": [["shellcheck", "skills/spec-relay/assets/init.sh.example"]],
+        "types": [
+            ["uvx", "ty@1.4.0", "check", *ANNOTATE],
+            [
+                *("uvx", "ty@1.4.0", "check", *ANNOTATE, "--python-version", "3.9"),
+                *repository_files("skills/*/scripts"),
+            ],
+        ],
+        "shell": [
+            [
+                "shellcheck",
+                *repository_files(
+                    "scripts/**/*.sh*",
+                    "skills/*/assets/**/*.sh*",
+                    "skills/*/scripts/**/*.sh*",
+                ),
+            ]
+        ],
         "workflows": [["actionlint"]],
         "javascript": [
             [
@@ -85,7 +106,7 @@ CHECKS: dict[str, dict[str, list[Command]]] = {
 }
 
 
-def run(command: Command, **options) -> tuple[bool, str]:
+def run(command: Command, env: dict[str, str] | None = None) -> tuple[bool, str]:
     if shutil.which(command[0]) is None:
         return False, f"{command[0]} is missing. See .github/workflows/ci.yml."
     result = subprocess.run(
@@ -95,9 +116,9 @@ def run(command: Command, **options) -> tuple[bool, str]:
         stderr=subprocess.STDOUT,
         text=True,
         check=False,
-        **options,
+        env=env,
     )
-    return result.returncode == 0, result.stdout
+    return result.returncode == 0, str(result.stdout)
 
 
 def run_all(commands: list[Command]) -> tuple[bool, str]:
