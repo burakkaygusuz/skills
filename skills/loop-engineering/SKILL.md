@@ -8,6 +8,8 @@ description: >-
   Skip general questions, concept explanations, non-code documents, and work outside a repository.
 license: MIT
 compatibility: Requires a code repository and a shell.
+metadata:
+  version: "1.0.0"
 ---
 # Loop Engineering
 
