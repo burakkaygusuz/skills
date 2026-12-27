@@ -151,6 +151,8 @@ def _validate_task(
             errors,
             require_non_empty_items=True,
         )
+        if task["acceptance"] == []:
+            errors.append(f"{prefix}.acceptance must include at least one check")
 
     evidence: list[str] | None = None
     if "evidence" in task:
@@ -235,7 +237,8 @@ def validate_tasks_data(data: object) -> list[str]:
 
     seen_ids: dict[str, int] = {}
     graph: dict[str, list[str]] = {}
-    all_deps: list[tuple[str, list[str]]] = []
+    statuses: dict[str, str | None] = {}
+    all_deps: list[tuple[str, list[str], str | None]] = []
     in_progress_ids: list[str] = []
 
     for index, raw_task in enumerate(raw_tasks):
@@ -243,7 +246,8 @@ def validate_tasks_data(data: object) -> list[str]:
         label = f"task '{task_id}'" if task_id is not None else f"tasks[{index}]"
         if task_id is not None and task_id not in graph:
             graph[task_id] = deps
-        all_deps.append((label, deps))
+            statuses[task_id] = status
+        all_deps.append((label, deps, status))
         if status == "in_progress":
             in_progress_ids.append(
                 task_id if task_id is not None else f"tasks[{index}]"
@@ -256,11 +260,17 @@ def validate_tasks_data(data: object) -> list[str]:
         )
 
     known_ids = set(seen_ids)
-    for label, deps in all_deps:
-        for dep_id in deps:
+    for label, deps, status in all_deps:
+        for dep_id in dict.fromkeys(deps):
             if dep_id not in known_ids:
                 errors.append(
                     f"{label}.depends_on references unknown task id '{dep_id}'"
+                )
+            # An invalid dependency status (None) is already reported.
+            elif status == "in_progress" and statuses[dep_id] not in {"passed", None}:
+                errors.append(
+                    f"{label} has status 'in_progress' but its dependency '{dep_id}' "
+                    f"has status '{statuses[dep_id]}', not 'passed'"
                 )
 
     cycle = _find_cycle(graph)

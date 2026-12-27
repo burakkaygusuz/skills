@@ -233,6 +233,20 @@ class SchemaValidationTests(unittest.TestCase):
                         errors,
                     )
 
+    def test_empty_acceptance_rejected_for_every_status(self) -> None:
+        for overrides in (
+            {"status": "pending"},
+            {"status": "in_progress"},
+            {"status": "passed", "evidence": ["test: ok"]},
+            {"status": "blocked", "blocker": "Needs approval"},
+        ):
+            with self.subTest(status=overrides["status"]):
+                task = make_task(acceptance=[], **overrides)
+                self.assertEqual(
+                    validator.validate_tasks_data(make_doc(tasks=[task])),
+                    ["task 'T01'.acceptance must include at least one check"],
+                )
+
 
 class GraphAndStatusTests(unittest.TestCase):
     def test_duplicate_task_ids_rejected(self) -> None:
@@ -248,6 +262,52 @@ class GraphAndStatusTests(unittest.TestCase):
             errors,
             ["task 'T01'.depends_on references unknown task id 'T99'"],
         )
+
+    def test_unknown_dependency_reported_once(self) -> None:
+        for depends_on in (["T99"], ["T99", "T99"]):
+            with self.subTest(depends_on=depends_on):
+                task = make_task(status="in_progress", depends_on=depends_on)
+                self.assertEqual(
+                    validator.validate_tasks_data(make_doc(tasks=[task])),
+                    ["task 'T01'.depends_on references unknown task id 'T99'"],
+                )
+
+    def test_in_progress_requires_passed_dependencies(self) -> None:
+        active = make_task(id="T02", status="in_progress", depends_on=["T01"])
+        for status, blocker in (("pending", None), ("blocked", "Needs approval")):
+            dependency = make_task(status=status, blocker=blocker)
+            for tasks in ([dependency, active], [active, dependency]):
+                with self.subTest(status=status, first=tasks[0]["id"]):
+                    self.assertEqual(
+                        validator.validate_tasks_data(make_doc(tasks=tasks)),
+                        [
+                            "task 'T02' has status 'in_progress' but its dependency "
+                            f"'T01' has status '{status}', not 'passed'"
+                        ],
+                    )
+
+        with self.subTest(status="done"):
+            errors = validator.validate_tasks_data(
+                make_doc(tasks=[make_task(status="done"), active])
+            )
+            self.assertEqual(len(errors), 1)
+            self.assertIn("task 'T01'.status must be one of:", errors[0])
+
+    def test_passed_task_can_depend_on_reopened_task(self) -> None:
+        passed = make_task(
+            id="T02", status="passed", depends_on=["T01"], evidence=["test: ok"]
+        )
+        for status, blocker in (
+            ("pending", None),
+            ("in_progress", None),
+            ("blocked", "Needs approval"),
+        ):
+            with self.subTest(status=status):
+                reopened = make_task(status=status, blocker=blocker)
+                self.assertEqual(
+                    validator.validate_tasks_data(make_doc(tasks=[reopened, passed])),
+                    [],
+                )
 
     def test_self_loop_rejected(self) -> None:
         doc = make_doc(tasks=[make_task(id="T01", depends_on=["T01"])])

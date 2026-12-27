@@ -22,8 +22,8 @@ Use this reference when creating or updating `.persistent-agent/<goal-slug>/task
 | --- | --- | --- | --- |
 | `id` | Yes | string | Unique non-empty identifier (such as `T01`). |
 | `outcome` | Yes | string | Non-empty description of what the task achieves. |
-| `depends_on` | Yes | array of strings | Prerequisite task IDs. Every ID must exist in `tasks`; no self-loops or cycles. |
-| `acceptance` | Yes | array of strings | Non-empty acceptance checks. |
+| `depends_on` | Yes | array of strings | Prerequisite task IDs. Every ID must exist in `tasks`; no self-loops or cycles. All must be `passed` when this task is `in_progress`. A `passed` task can depend on a reopened task. |
+| `acceptance` | Yes | array of strings | At least one acceptance check, whatever the `status`. Each check is a non-empty string. |
 | `status` | Yes | string | One of `pending`, `in_progress`, `passed`, or `blocked`. |
 | `evidence` | Yes | array of strings | Non-empty strings. Required to be non-empty when `status` is `passed`. |
 | `blocker` | Yes | string or `null` | Non-empty string when `status` is `blocked`; `null` when `pending` or `in_progress`. |
@@ -76,7 +76,7 @@ Validate before replacing `tasks.json`:
 python3 scripts/validate_tasks.py <path-to-tasks.json>
 ```
 
-The script enforces valid UTF-8 JSON, required fields and types, unique IDs, existing acyclic `depends_on` IDs, valid `status` values, at most one `in_progress` task total, non-empty `evidence` for `passed` tasks, non-empty `blocker` for `blocked` tasks, and `null` `blocker` for `pending` and `in_progress` tasks.
+The script enforces valid UTF-8 JSON, required fields and types, unique IDs, existing acyclic `depends_on` IDs, at least one `acceptance` check per task, valid `status` values, at most one `in_progress` task total, `passed` dependencies for the `in_progress` task, non-empty `evidence` for `passed` tasks, non-empty `blocker` for `blocked` tasks, and `null` `blocker` for `pending` and `in_progress` tasks.
 
 ## `progress.md` entry template
 
