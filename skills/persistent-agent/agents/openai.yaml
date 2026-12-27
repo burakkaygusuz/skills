@@ -1,0 +1,12 @@
+interface:
+  display_name: Persistent Agent
+  short_description: Start, resume, and verify multi-session work with checkpoints
+  default_prompt: Use $persistent-agent to resume this project, verify the next
+    unfinished task, and continue through ready tasks.
+policy:
+  products:
+    - chatgpt
+    - codex
+    - api
+    - atlas
+  allow_implicit_invocation: true

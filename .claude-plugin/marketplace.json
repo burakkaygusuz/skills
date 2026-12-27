@@ -17,6 +17,15 @@
       ]
     },
     {
+      "name": "persistent-agent",
+      "description": "Tracks and resumes long-running work across sessions with project-local checkpoints. Verifies each task before advancing.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/persistent-agent"
+      ]
+    },
+    {
       "name": "spec-relay",
       "description": "Builds an application from a specification across sessions. Verifies one feature at a time.",
       "source": "./",
