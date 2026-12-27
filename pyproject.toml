@@ -1,6 +1,29 @@
 [tool.ruff]
+target-version = "py314"
 extend-exclude = ["**/evals/files/**"]
 
+[tool.ruff.per-file-target-version]
+# Users run these scripts with their own Python.
+"skills/*/scripts/*.py" = "py39"
+
 [tool.ruff.lint]
-select = ["E", "F", "B", "I", "UP"]
+select = [
+  "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "DTZ", "E", "F", "FURB", "I", "ISC", "PGH", "PIE", "PLE", "PLW", "RET", "RUF", "SIM", "T10", "TID", "UP", "W",
+]
 ignore = ["E501", "B905"]
+allowed-confusables = ["ℹ", "’", "–"]
+
+[tool.ruff.lint.per-file-ignores]
+# These parameters repeat names from the standard library.
+"tests/**" = ["A002"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20
+
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.rules]
+all = "error"
+missing-override-decorator = "ignore"
+truthiness-test-of-none-union = "ignore"

@@ -24,8 +24,8 @@ from scripts.validate_skills import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-ALPHA: dict = {"name": "alpha", "skills": ["./skills/alpha"]}
-BETA: dict = {"name": "beta", "skills": ["./skills/beta"]}
+ALPHA = {"name": "alpha", "skills": ["./skills/alpha"]}
+BETA = {"name": "beta", "skills": ["./skills/beta"]}
 
 
 class CheckMarketplaceTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class CheckMarketplaceTests(unittest.TestCase):
                 ],
             ),
             (
-                [{"name": "alpha", "skills": ALPHA["skills"] + BETA["skills"]}],
+                [{"name": "alpha", "skills": [*ALPHA["skills"], *BETA["skills"]]}],
                 ["List exactly one skill in the plugin 'alpha'."],
             ),
             (

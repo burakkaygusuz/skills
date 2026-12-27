@@ -11,6 +11,8 @@ Example:
   with-server.py -- 'curl -sf "$BASE_URL/health"'
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import shutil
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import NoReturn
 
 START_FAILED = 125
 
@@ -28,7 +31,7 @@ class StartError(Exception):
     pass
 
 
-def in_use(port):
+def in_use(port: int) -> bool:
     try:
         with socket.create_connection(("localhost", port), timeout=1):
             return True
@@ -41,12 +44,12 @@ def in_use(port):
         return True
 
 
-def free_port():
+def free_port() -> int:
     with socket.create_server(("127.0.0.1", 0)) as server:
-        return server.getsockname()[1]
+        return int(server.getsockname()[1])
 
 
-def listeners(port):
+def listeners(port: int) -> list[int] | None:
     """Return the PIDs that listen on the port, or None if lsof is unavailable."""
     lsof = shutil.which("lsof")
     if lsof is None:
@@ -60,7 +63,9 @@ def listeners(port):
     return [int(pid) for pid in found.stdout.split()] or None
 
 
-def wait_until_ready(app, port, timeout):
+def wait_until_ready(
+    app: subprocess.Popen[bytes], port: int, timeout: float
+) -> list[int] | None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if app.poll() is not None:
@@ -83,7 +88,7 @@ def wait_until_ready(app, port, timeout):
     return pids
 
 
-def stop(app):
+def stop(app: subprocess.Popen[bytes]) -> None:
     for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 2)):
         try:
             os.killpg(app.pid, sig)
@@ -99,11 +104,11 @@ def stop(app):
             time.sleep(0.02)
 
 
-def interrupt(signum, frame):
+def interrupt(_signum: int, _frame: object) -> NoReturn:
     raise KeyboardInterrupt
 
 
-def main():
+def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         epilog="\n".join(__doc__.splitlines()[2:]),

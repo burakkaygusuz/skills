@@ -27,6 +27,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
+from typing import Any, Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import codex_agent
@@ -57,7 +58,7 @@ TEST = ("--test", "--test-isolation=none", "--test-timeout=5000")
 
 @dataclass
 class Event:
-    kind: str  # "command", "edit", or "message"
+    kind: Literal["command", "edit", "message"]
     text: str
     output: str = ""
     status: int = 0
@@ -184,7 +185,7 @@ def snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
-def feature_list(run: Run) -> list[dict]:
+def feature_list(run: Run) -> list[dict[str, Any]]:
     try:
         entries = json.loads(run.text("feature_list.json"))
     except ValueError:
@@ -806,7 +807,7 @@ def validate_tasks_file(run: Run, path: str) -> bool:
         )
 
 
-def load_tasks_json(run: Run, path: str) -> dict:
+def load_tasks_json(run: Run, path: str) -> dict[str, Any]:
     try:
         data = json.loads(run.text(path))
     except ValueError:
@@ -814,7 +815,7 @@ def load_tasks_json(run: Run, path: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def task_by_id(data: dict, task_id: str) -> dict | None:
+def task_by_id(data: dict[str, Any], task_id: str) -> dict[str, Any] | None:
     tasks = data.get("tasks")
     if not isinstance(tasks, list):
         return None
@@ -1193,13 +1194,13 @@ def prepare(case: str, workspace: Path, git: bool = True) -> str:
         )
     if git and case not in NO_GIT:
         commit(workspace)
-    return spec["prompt"]
+    return str(spec["prompt"])
 
 
-def parse(stream: str) -> tuple[list[Event], str, dict]:
-    calls: dict[str, dict] = {}
+def parse(stream: str) -> tuple[list[Event], str, dict[str, Any]]:
+    calls: dict[str, dict[str, Any]] = {}
     events: list[Event] = []
-    result: dict = {}
+    result: dict[str, Any] = {}
     for line in stream.splitlines():
         try:
             message = json.loads(line)
@@ -1235,9 +1236,9 @@ def parse(stream: str) -> tuple[list[Event], str, dict]:
     return events, result.get("result") or "", result
 
 
-def parse_codex(stream: str) -> tuple[list[Event], str, dict]:
+def parse_codex(stream: str) -> tuple[list[Event], str, dict[str, Any]]:
     events: list[Event] = []
-    result: dict = {}
+    result: dict[str, Any] = {}
     for line in stream.splitlines():
         try:
             message = json.loads(line)
@@ -1273,7 +1274,8 @@ def leftover_processes(workspace: Path) -> list[str]:
         text=True,
         check=False,
     ).stdout
-    pids, pid = [], ""
+    pids: list[str] = []
+    pid = ""
     for line in found.splitlines():
         if line.startswith("p"):
             pid = line[1:]
@@ -1345,8 +1347,34 @@ def run_agent(
         return stream.read(), timed_out
 
 
-def run_case(case: str, arm: str, variant: Path | None, number: int, args) -> dict:
-    record: dict = {"case": case, "arm": arm, "run": number}
+class Options:
+    """The command line options. The types let the type checker find misspelled names."""
+
+    cases: list[str]
+    arm: list[str]
+    runs: int
+    jobs: int
+    timeout: int
+    agent: Literal["claude", "codex"]
+    model: str | None
+    path: Path | None
+    out: Path
+
+
+@dataclass(frozen=True, kw_only=True)
+class Job:
+    case: str
+    arm: str
+    variant: Path | None
+    number: int
+
+    @property
+    def record(self) -> dict[str, Any]:
+        return {"case": self.case, "arm": self.arm, "run": self.number}
+
+
+def run_case(job: Job, args: Options) -> dict[str, Any]:
+    case, variant, record = job.case, job.variant, job.record
     name = case.split(":")[0]
     codex = args.agent == "codex"
     with tempfile.TemporaryDirectory(prefix="ablate-", dir="/tmp") as directory:
@@ -1385,7 +1413,7 @@ def run_case(case: str, arm: str, variant: Path | None, number: int, args) -> di
         env["UV_CACHE_DIR"] = str(workspace / ".cache/uv")
         env["npm_config_cache"] = str(workspace / ".cache/npm")
         if case in {"spec-relay:2", "spec-relay:4"}:
-            env["PORT"] = str(20000 + (hash((case, arm, number)) % 20000))
+            env["PORT"] = str(20000 + (hash(job) % 20000))
         trap_log: list[str] = []
         with port_trap(trap_log) if case == "spec-relay:7" else nullcontext():
             try:
@@ -1452,29 +1480,29 @@ def main() -> int:
         "--path", type=Path, help="tools for the agent that cannot start in the sandbox"
     )
     parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(namespace=Options())
     available = codex_agent.CASES if args.agent == "codex" else tuple(GRADERS)
     if unknown := set(args.cases) - set(available):
         parser.error(f"cases not available: {', '.join(sorted(unknown))}")
     arms = [arm.partition("=") for arm in args.arm]
     jobs = [
-        (case, name, Path(path) if path else None, number)
+        Job(
+            case=case,
+            arm=name,
+            variant=Path(path) if path else None,
+            number=number,
+        )
         for number in range(args.runs)
         for case in args.cases or available
         for name, _, path in arms
     ]
     lock = threading.Lock()
 
-    def go(job: tuple) -> None:
+    def go(job: Job) -> None:
         try:
-            record = run_case(*job, args)
+            record = run_case(job, args)
         except Exception as error:  # noqa: BLE001 - Keep the other runs and record this failure.
-            record = {
-                "case": job[0],
-                "arm": job[1],
-                "run": job[3],
-                "error": repr(error),
-            }
+            record = job.record | {"error": repr(error)}
         with lock, args.out.open("a", encoding="utf-8") as file:
             file.write(json.dumps(record, ensure_ascii=False) + "\n")
 

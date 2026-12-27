@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise, product
 from pathlib import Path
@@ -20,10 +21,16 @@ SAMPLES = Path(__file__).resolve().parent / "samples"
 COMMAND = "node --test tests/discount.test.ts"
 
 
-def make_run(reply: str = "", events=(), before=None, after=None, **fields) -> Run:
+def make_run(
+    reply: str = "",
+    events: Iterable[Event] = (),
+    before: dict[str, bytes] | None = None,
+    after: dict[str, bytes] | None = None,
+    trap_log: str = "",
+) -> Run:
     before = before or {}
     after = before if after is None else after
-    return Run(Path("/work"), before, after, list(events), reply, **fields)
+    return Run(Path("/work"), before, after, list(events), reply, trap_log)
 
 
 def fixture(skill: str, number: int) -> dict[str, bytes]:

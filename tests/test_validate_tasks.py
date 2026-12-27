@@ -281,8 +281,10 @@ class GraphAndStatusTests(unittest.TestCase):
                     self.assertEqual(
                         validator.validate_tasks_data(make_doc(tasks=tasks)),
                         [
-                            "task 'T02' has status 'in_progress' but its dependency "
-                            f"'T01' has status '{status}', not 'passed'"
+                            (
+                                "task 'T02' has status 'in_progress' but its dependency "
+                                f"'T01' has status '{status}', not 'passed'"
+                            )
                         ],
                     )
 

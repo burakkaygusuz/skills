@@ -14,6 +14,8 @@ Examples:
   check-feature-list.py --base-file feature_list.before.json
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -22,15 +24,18 @@ import subprocess
 import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import NoReturn, cast
+
+Entry = dict[str, object]
 
 
-def die(message):
+def die(message: str) -> NoReturn:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(2)
 
 
-def unique_object(pairs):
-    obj = {}
+def unique_object(pairs: list[tuple[str, object]]) -> Entry:
+    obj: Entry = {}
     for key, value in pairs:
         if key in obj:
             raise ValueError(f"duplicate key {key!r}")
@@ -38,11 +43,11 @@ def unique_object(pairs):
     return obj
 
 
-def reject_constant(value):
+def reject_constant(value: str) -> NoReturn:
     raise ValueError(f"invalid constant {value}")
 
 
-def check_unicode(data):
+def check_unicode(data: object) -> None:
     pending = [data]
     while pending:
         value = pending.pop()
@@ -55,7 +60,7 @@ def check_unicode(data):
             value.encode("utf-8")
 
 
-def load(text, name):
+def load(text: str, name: str | Path) -> object:
     try:
         data = json.loads(
             text,
@@ -75,11 +80,11 @@ def load(text, name):
         raise ValueError(f"{name} is nested too deeply") from e
 
 
-def is_nonblank_string(value):
+def is_nonblank_string(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def schema_errors(entries):
+def schema_errors(entries: object) -> list[str]:
     if not isinstance(entries, list):
         return ["the feature list must be an array"]
     if not entries:
@@ -104,7 +109,7 @@ def schema_errors(entries):
     return errors
 
 
-def comparable(value):
+def comparable(value: object) -> object:
     if isinstance(value, dict):
         return {key: comparable(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -113,11 +118,11 @@ def comparable(value):
     return type(value), value
 
 
-def fixed(entry):
+def fixed(entry: Entry) -> object:
     return comparable({k: v for k, v in entry.items() if k != "passes"})
 
 
-def change_errors(old, new):
+def change_errors(old: list[Entry], new: list[Entry]) -> list[str]:
     old_fixed = [fixed(e) for e in old]
     new_fixed = [fixed(e) for e in new]
     errors = []
@@ -162,7 +167,7 @@ def change_errors(old, new):
     return errors
 
 
-def find_git(project):
+def find_git(project: Path) -> str:
     # Windows searches the current directory before PATH. The project is untrusted.
     git = shutil.which("git")
     if git is None:
@@ -178,7 +183,9 @@ def find_git(project):
     return git
 
 
-def run_git(path, *command, text=None):
+def run_git(
+    path: Path, *command: str, text: str | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             find_git(path.parent),
@@ -199,7 +206,7 @@ def run_git(path, *command, text=None):
     )
 
 
-def baseline(args):
+def baseline(args: argparse.Namespace) -> object:
     if args.base_file is not None:
         if args.list.samefile(args.base_file):
             raise ValueError("the comparison snapshot must be a separate file")
@@ -218,7 +225,7 @@ def baseline(args):
     return load(git.stdout, f"{args.list} at {args.base}")
 
 
-def save(path, text):
+def save(path: Path, text: str) -> str:
     git = run_git(path, "hash-object", "-w", "--stdin", text=text)
     object_id = git.stdout.strip()
     if git.returncode == 0:
@@ -234,7 +241,7 @@ def save(path, text):
     return object_id
 
 
-def main():
+def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         epilog="\n".join(__doc__.splitlines()[2:]),
@@ -262,8 +269,9 @@ def main():
     source = str(args.list)
     try:
         text = args.list.read_text(encoding="utf-8")
-        new = load(text, args.list)
-        errors = schema_errors(new)
+        data = load(text, args.list)
+        errors = schema_errors(data)
+        new = cast("list[Entry]", data)
         if not errors and args.init:
             errors.extend(
                 f"entry {i}: passes must start as false"
@@ -276,7 +284,7 @@ def main():
             invalid = schema_errors(old)
             if invalid:
                 die(f"baseline: {invalid[0]}")
-            errors = change_errors(old, new)
+            errors = change_errors(cast("list[Entry]", old), new)
         if args.save and not errors:
             print(save(args.list, text))
     except (OSError, ValueError) as e:

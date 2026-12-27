@@ -56,7 +56,7 @@ def nest(rng: random.Random, value: str) -> str:
     return json.dumps([entry(extra="HERE")]).replace('"HERE"', value)
 
 
-def load(text: str) -> list[dict]:
+def load(text: str) -> object:
     return checker.load(text, "list")
 
 
@@ -185,7 +185,7 @@ class CommandTests(unittest.TestCase):
         self.current = self.root / "feature_list.json"
         self.write(entry())
 
-    def write(self, *entries: dict) -> None:
+    def write(self, *entries: dict[str, object]) -> None:
         self.current.write_text(json.dumps(entries), encoding="utf-8")
 
     def check(self, status: int, message: str, *args: str) -> str:

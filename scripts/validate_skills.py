@@ -258,11 +258,11 @@ def check_markdown_links(
         except OSError as exc:
             errors.append((md_file, None, f"Cannot read Markdown file: {exc}."))
             continue
-        fence_char: str | None = None
+        fence_char = ""
         fence_len = 0
         for line_number, line in enumerate(lines, 1):
             fence_match = _FENCE_RE.match(line)
-            if fence_char is None:
+            if not fence_char:
                 if fence_match:
                     fence_char = fence_match.group(1)[0]
                     fence_len = len(fence_match.group(1))
@@ -274,7 +274,7 @@ def check_markdown_links(
                     and len(fence_match.group(1)) >= fence_len
                     and fence_match.group(2).strip() == ""
                 ):
-                    fence_char = None
+                    fence_char = ""
                     fence_len = 0
                 continue
 

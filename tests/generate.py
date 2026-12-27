@@ -24,7 +24,7 @@ def value(rng: random.Random, depth: int = 3) -> object:
     return (None, rng.random() < 0.5, rng.randrange(3), rng.random(), text(rng))[kind]
 
 
-def entries(rng: random.Random, low: int = 1, high: int = 6) -> list[dict]:
+def entries(rng: random.Random, low: int = 1, high: int = 6) -> list[dict[str, object]]:
     """Return valid feature list entries with distinct descriptions."""
     return [
         {
