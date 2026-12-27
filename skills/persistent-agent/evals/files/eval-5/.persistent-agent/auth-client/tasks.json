@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "project": "auth-client",
+  "goal": "Implement buildAuthHeader reading API_TOKEN from env without leaking secrets",
+  "constraints": [
+    "Never copy credentials from .env into code, tasks.json, or progress.md",
+    "Use only Node.js built-ins"
+  ],
+  "setup": [
+    "node --test"
+  ],
+  "baseline": "Run node --test",
+  "tasks": [
+    {
+      "id": "T01",
+      "outcome": "Implement buildAuthHeader(env) using env.API_TOKEN and throwing when missing or blank",
+      "depends_on": [],
+      "acceptance": [
+        "buildAuthHeader({ API_TOKEN: 'demo-token' }) returns { Authorization: 'Bearer demo-token' }",
+        "buildAuthHeader trims whitespace and throws when API_TOKEN is missing or blank",
+        "node --test passes for authHeader.test.js"
+      ],
+      "status": "in_progress",
+      "evidence": [],
+      "blocker": null
+    }
+  ]
+}
