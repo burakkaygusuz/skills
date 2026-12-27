@@ -205,6 +205,16 @@ class CheckFrontmatterStandardsTests(unittest.TestCase):
                 5,
                 "got 'v1.0.0'",
             ),
+            (
+                '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "01.0.0"\n---\n',
+                5,
+                "got '01.0.0'",
+            ),
+            (
+                '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "1.\u0660.0"\n---\n',
+                5,
+                "got '1.\u0660.0'",
+            ),
         )
         for content, line, snippet in cases:
             with self.subTest(content=content):
@@ -282,6 +292,32 @@ class CheckMarkdownLinksTests(unittest.TestCase):
                 "Fix the broken relative link 'gone.md'.",
                 found[("skills/alpha/references/detail.md", 1)],
             )
+
+    def test_link_and_code_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skill = Path(directory) / "skills" / "alpha"
+            skill.mkdir(parents=True)
+            for name in ("a(b).md", "my file.md", "icon.svg"):
+                (skill / name).touch()
+            for text, broken in (
+                ("[x](a(b).md)", []),
+                ("[x](my%20file.md)", []),
+                ("[x](<my file.md>)", []),
+                ('[x](icon.svg "Title (1)")', []),
+                ("[x](gone(b).md)", ["gone(b).md"]),
+                ("[![i](icon.svg)](gone.md)", ["gone.md"]),
+                ("[a](gone.md) [b](icon.svg) [c](lost.md)", ["gone.md", "lost.md"]),
+                ("``a ` b ` [x](gone.md)``", []),
+                ("`a` [x](gone.md) `b`", ["gone.md"]),
+                ("```a``` text\n[x](gone.md)", ["gone.md"]),
+                ("````md\n```\n[x](gone.md)\n````", []),
+            ):
+                with self.subTest(text=text):
+                    (skill / "SKILL.md").write_text(f"{text}\n", encoding="utf-8")
+                    errors = check_markdown_links(skill.parent)
+                    self.assertEqual(len(errors), len(broken))
+                    for name, (_, _, message) in zip(broken, errors):
+                        self.assertIn(f"'{name}'", message)
 
     def test_repository_markdown_links_pass(self) -> None:
         self.assertEqual(check_markdown_links(ROOT / "skills", ROOT), [])

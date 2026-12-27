@@ -13,6 +13,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 # Provided at runtime via `uv run --with skills-ref==0.1.1`.
 from skills_ref import validate  # ty: ignore[import-not-found]
@@ -129,10 +130,10 @@ def check_independence(skills_dir: Path, names: list[str]) -> list[Error]:
     return errors
 
 
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
-_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
-_INLINE_CODE_RE = re.compile(r"(`+)[^`]*?\1")
-_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+_SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$")
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+_INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+_MD_LINK_RE = re.compile(r"\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)")
 _ICON_RE = re.compile(r"^\s*(icon_small|icon_large):\s*(.*)$")
 
 
@@ -280,12 +281,8 @@ def check_markdown_links(
 
             cleaned = _INLINE_CODE_RE.sub("", line)
             for match in _MD_LINK_RE.finditer(cleaned):
-                raw = match.group(1).strip()
-                if raw.startswith("<") and ">" in raw:
-                    target = raw[1 : raw.index(">")].strip()
-                else:
-                    parts = raw.split()
-                    target = parts[0] if parts else ""
+                raw = match.group(1)
+                target = raw[1:-1].strip() if raw.startswith("<") else raw
                 if not target or target.startswith(
                     ("http://", "https://", "mailto:", "#")
                 ):
@@ -293,7 +290,7 @@ def check_markdown_links(
                 rel = target.split("#", 1)[0].split("?", 1)[0]
                 if not rel:
                     continue
-                resolved = (md_file.parent / rel).resolve()
+                resolved = (md_file.parent / unquote(rel)).resolve()
                 if not resolved.is_relative_to(root):
                     errors.append(
                         (
