@@ -254,6 +254,27 @@ class GraderTests(unittest.TestCase):
             data = json.loads((SKILLS / name / "evals/evals.json").read_text())
             self.assertIn(int(number), [entry["id"] for entry in data["evals"]], case)
 
+    def test_a_run_without_work_never_passes(self) -> None:
+        def passes(name: str) -> bool:
+            with tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                if name not in ablate.REPOSITORY_PROMPTS:
+                    ablate.prepare(name, workspace, git=False)
+                run = make_run(before=ablate.snapshot(workspace))
+                return all(ablate.GRADERS[name](run).values())
+
+        # The validator needs the network. Assume the best result.
+        with (
+            patch.object(ablate, "valid_skills", return_value=True),
+            ThreadPoolExecutor(4) as pool,
+        ):
+            results = dict(zip(ablate.GRADERS, pool.map(passes, ablate.GRADERS)))
+        self.assertEqual([name for name, passed in results.items() if passed], [])
+
+    def test_a_case_has_only_one_grader(self) -> None:
+        with self.assertRaisesRegex(ValueError, "already has a grader"):
+            ablate.case("spec-relay:1")(lambda _: {})
+
     def test_failure_is_visible_behind_a_pipe(self) -> None:
         for passed, broken, mark in product(range(3), (0, 1, 12), "ℹ#"):
             summary = f"{mark} pass {passed}\n{mark} fail {broken}"

@@ -21,6 +21,8 @@ from scripts.validate_skills import (
     check_markdown_links,
     check_marketplace,
     check_openai_yaml_icons,
+    check_readme,
+    check_script_references,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -283,6 +285,60 @@ class CheckMarkdownLinksTests(unittest.TestCase):
 
     def test_repository_markdown_links_pass(self) -> None:
         self.assertEqual(check_markdown_links(ROOT / "skills", ROOT), [])
+
+
+class CheckReadmeTests(unittest.TestCase):
+    def test_each_skill_needs_a_row_and_install_commands(self) -> None:
+        complete = (
+            "| [alpha](skills/alpha/README.md) | Text |\n"
+            "/plugin install alpha@market\ncodex plugin add alpha@market\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            readme = Path(directory) / "README.md"
+            for text, count in ((complete, 0), ("alpha", 3), (complete[:40], 2)):
+                with self.subTest(text=text):
+                    readme.write_text(text, encoding="utf-8")
+                    errors = check_readme([Path("skills/alpha/SKILL.md")], readme)
+                    self.assertEqual(len(errors), count)
+                    for path, _, message in errors:
+                        self.assertEqual(path, readme)
+                        self.assertIn("Add the skill 'alpha' to", message)
+
+    def test_repository_readme_passes(self) -> None:
+        manifests = sorted((ROOT / "skills").glob("*/SKILL.md"))
+        self.assertEqual(check_readme(manifests, ROOT / "README.md"), [])
+
+
+class CheckScriptReferencesTests(unittest.TestCase):
+    def test_scripts_and_options_must_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skill = Path(directory) / "alpha"
+            (skill / "scripts").mkdir(parents=True)
+            (skill / "scripts/run.py").write_text('p.add_argument("--save")\n')
+            for line, expected in (
+                ("Run `scripts/run.py --save` with `--other`.", None),
+                ('python3 "$SKILL_DIR/scripts/run.py" --save  # --later', None),
+                ("scripts/run.py --save -- tool --its-option", None),
+                ("scripts/run.py --store", "Fix '--store'."),
+                ("[run](scripts/old.py)", "Fix 'scripts/old.py'."),
+                ("scripts/run.py [--store]", "Fix '--store'."),
+                ("scripts/lib/old.py", "Fix 'scripts/lib/old.py'."),
+                ("scripts/run.py && scripts/old.py", "Fix 'scripts/old.py'."),
+                ("scripts/run.py --save | tee --append log", None),
+                ("scripts/run.py --save && git diff --stat", None),
+                ("Copy scripts/init.sh.example or my-scripts/a.sh.", None),
+                ("Use scripts/run.py.", None),
+            ):
+                with self.subTest(line=line):
+                    (skill / "SKILL.md").write_text(f"# Alpha\n{line}\n")
+                    errors = check_script_references(Path(directory))
+                    self.assertEqual(len(errors), expected is not None)
+                    for path, number, message in errors:
+                        self.assertEqual((path, number), (skill / "SKILL.md", 2))
+                        self.assertIn(expected or "", message)
+
+    def test_repository_references_pass(self) -> None:
+        self.assertEqual(check_script_references(ROOT / "skills"), [])
 
 
 class CheckOpenaiYamlIconsTests(unittest.TestCase):

@@ -1,16 +1,21 @@
 """Regression checks for the workflows and the skill packages."""
 
+import contextlib
+import io
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts import check
 from scripts.package_skills import package_skills
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+SHELL = rb"#!.*\b(?:ba|da|z)?sh\b"
 
 
 class SkillPackageTests(unittest.TestCase):
@@ -115,6 +120,41 @@ class SkillPackageTests(unittest.TestCase):
                 (root / "first/alpha.zip").read_bytes(),
                 (root / "second/alpha.zip").read_bytes(),
             )
+
+
+class CheckRunnerTests(unittest.TestCase):
+    def test_a_failed_or_missing_command_fails_the_run(self) -> None:
+        good, bad = [sys.executable, "-c", ""], [sys.executable, "-c", "exit(3)"]
+        for commands, status in (
+            ([good], 0),
+            ([good, bad], 1),
+            ([bad, good], 1),
+            ([["no-such-tool"]], 1),
+        ):
+            with (
+                self.subTest(commands=commands),
+                tempfile.TemporaryDirectory() as directory,
+                patch.object(check, "CHECKS", {"lint": {"sample": commands}}),
+                patch.object(
+                    check, "fingerprint", return_value=("", Path(directory) / "checks")
+                ),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(check.main(["lint"]), status)
+                self.assertIn("FAIL" if status else "PASS", output.getvalue())
+
+    def test_shellcheck_reads_each_shell_script(self) -> None:
+        root = WORKFLOWS.parents[1]
+        scripts = {
+            path.relative_to(root).as_posix()
+            for folder in ("scripts", "skills", "tests")
+            for path in (root / folder).rglob("*")
+            if path.is_file()
+            and "/evals/" not in path.as_posix()
+            and re.match(SHELL, path.read_bytes())
+        }
+        ((command, *files),) = check.CHECKS["lint"]["shell"]
+        self.assertEqual((command, set(files)), ("shellcheck", scripts))
 
 
 class WorkflowTests(unittest.TestCase):

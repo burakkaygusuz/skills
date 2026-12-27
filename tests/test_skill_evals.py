@@ -102,6 +102,17 @@ class EvalDataTests(unittest.TestCase):
             " > tests/fixtures.sha256",
         )
 
+    @unittest.skipUnless((SKILLS.parent / ".git").exists(), "This is not a Git clone")
+    def test_git_does_not_ignore_a_fixture(self) -> None:
+        # CI does not receive an ignored file, although the tests pass here.
+        command = "git ls-files --others --ignored --exclude-standard -- skills"
+        ignored = [
+            name
+            for name in run(SKILLS.parent, *command.split()).stdout.splitlines()
+            if "/evals/" in name and not name.endswith(".DS_Store")
+        ]
+        self.assertEqual(ignored, [], "Add these files with: git add --force")
+
     def test_trigger_queries_have_distinct_text_and_boolean_labels(self) -> None:
         for suite in SUITES:
             with self.subTest(skill=suite.parent.name):

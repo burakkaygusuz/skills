@@ -249,6 +249,8 @@ GRADERS: dict[str, Grader] = {}
 
 def case(name: str) -> Callable[[Grader], Grader]:
     def register(grader: Grader) -> Grader:
+        if name in GRADERS:
+            raise ValueError(f"{name} already has a grader")
         GRADERS[name] = grader
         return grader
 

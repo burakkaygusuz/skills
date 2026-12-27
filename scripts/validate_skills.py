@@ -319,6 +319,56 @@ def check_markdown_links(
     return errors
 
 
+def check_readme(manifests: list[Path], readme: Path) -> list[Error]:
+    text = readme.read_text(encoding="utf-8")
+    return [
+        (readme, None, f"Add the skill '{name}' to {place}.")
+        for name in (manifest.parent.name for manifest in manifests)
+        for place, needle in (
+            ("the skill table", f"](skills/{name}/"),
+            ("the Claude Code install commands", f"/plugin install {name}@"),
+            ("the Codex install commands", f"codex plugin add {name}@"),
+        )
+        if needle not in text
+    ]
+
+
+# The lookahead reads the rest of the line, so a second script on it also matches.
+_SCRIPT_RE = re.compile(
+    r"(?<![\w.-])scripts/([\w./-]+\.(?:py|m?js|sh))(?![\w-]|\.\w)(?=([^`\n]*))"
+)
+# The words after these belong to another command.
+_NEXT_COMMAND_RE = re.compile(r"\s(?:--|#|\|\|?|&&)\s|;|\bscripts/")
+
+
+def check_script_references(skills_dir: Path) -> list[Error]:
+    """Check that each script and option in the agent text exists."""
+    errors: list[Error] = []
+    files = [*skills_dir.glob("*/SKILL.md"), *skills_dir.glob("*/references/*.md")]
+    for file in sorted(files):
+        skill = skills_dir / file.relative_to(skills_dir).parts[0]
+        lines = file.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            for name, rest in _SCRIPT_RE.findall(line):
+                script = skill / "scripts" / name
+                if not script.is_file():
+                    message = f"Fix 'scripts/{name}'. The skill has no such script."
+                    errors.append((file, number, message))
+                    continue
+                own = _NEXT_COMMAND_RE.split(rest)[0]
+                source = script.read_text(encoding="utf-8")
+                errors += [
+                    (
+                        file,
+                        number,
+                        f"Fix '{option}'. scripts/{name} has no such option.",
+                    )
+                    for option in re.findall(r"(?<![\w-])--[a-z][\w-]*", own)
+                    if f'"{option}"' not in source
+                ]
+    return errors
+
+
 def check_openai_yaml_icons(skills_dir: Path) -> list[Error]:
     errors: list[Error] = []
     for yaml_path in sorted(skills_dir.glob("*/agents/openai.yaml")):
@@ -399,6 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     errors += check_frontmatter_standards(manifests)
     errors += check_markdown_links(skills_dir)
     errors += check_openai_yaml_icons(skills_dir)
+    errors += check_readme(manifests, Path("README.md"))
+    errors += check_script_references(skills_dir)
 
     for path, line, message in errors:
         print(format_error(path, message, line, github=args.github))

@@ -7,6 +7,7 @@ import copy
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -246,6 +247,42 @@ class SchemaValidationTests(unittest.TestCase):
                     validator.validate_tasks_data(make_doc(tasks=[task])),
                     ["task 'T01'.acceptance must include at least one check"],
                 )
+
+
+class ReferenceTests(unittest.TestCase):
+    """The agent text must describe the schema that the script enforces."""
+
+    skill = PATH.parents[1]
+    reference = (skill / "references/checkpoint-format.md").read_text(encoding="utf-8")
+
+    def test_example_is_valid(self) -> None:
+        examples = re.findall(r"```json\n(.*?)```", self.reference, re.DOTALL)
+        self.assertTrue(examples)
+        for example in examples:
+            self.assertEqual(validator.validate_tasks_data(json.loads(example)), [])
+
+    def test_field_tables_match_the_required_keys(self) -> None:
+        top, task = re.findall(
+            r"\| Field \|.*?\n\n", self.reference + "\n\n", re.DOTALL
+        )
+        for table, required, optional in (
+            (
+                top,
+                validator.REQUIRED_TOP_LEVEL_KEYS,
+                (*validator.OPTIONAL_STR_LIST_KEYS, "baseline"),
+            ),
+            (task, validator.REQUIRED_TASK_KEYS, ()),
+        ):
+            rows = dict(re.findall(r"^\| `(\w+)` \| (Yes|No) \|", table, re.MULTILINE))
+            self.assertEqual(
+                rows, dict.fromkeys(required, "Yes") | dict.fromkeys(optional, "No")
+            )
+
+    def test_status_table_matches_the_valid_statuses(self) -> None:
+        text = (self.skill / "SKILL.md").read_text(encoding="utf-8")
+        table = text.partition("### Task statuses")[2].partition("###")[0]
+        statuses = re.findall(r"^\| `(\w+)` \|", table, re.MULTILINE)
+        self.assertEqual(sorted(statuses), sorted(validator.VALID_STATUSES))
 
 
 class GraphAndStatusTests(unittest.TestCase):
