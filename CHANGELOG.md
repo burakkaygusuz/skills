@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/burakkaygusuz/skills/compare/v1.3.1...v1.4.0) (2026-12-27)
+
+
+### Features
+
+* **skills:** add persistent-agent skill and repo guardrails ([#16](https://github.com/burakkaygusuz/skills/issues/16)) ([bed85d0](https://github.com/burakkaygusuz/skills/commit/bed85d0443577400467ab96fd4f6d35d2f9de26f))
+
 ## [1.3.1](https://github.com/burakkaygusuz/skills/compare/v1.3.0...v1.3.1) (2026-12-26)
 
 
