@@ -1,14 +1,16 @@
-# Project context and memory
+# Help the next session resume work
 
-For long or multi-session tasks, record a short plan and task list with these fields.
+For long tasks or work across sessions, keep a short plan and task list. Use the project's progress format or an approved plan file. If you cannot write files, keep the notes in the conversation.
 
-- Objective, scope, and constraints
-- Architecture and context map
-- Acceptance criteria and baseline
-- Completed work and evidence
-- Failed approaches and reasons
-- Decisions and next action
+Record the answers to these questions for the next session.
 
-Keep earlier attempt history. Quote decisive baseline failure lines after redaction. Give the test name and `file:line` when available.
+- What is the goal? What is in scope, and what limits apply?
+- Which files and components matter? How do they interact?
+- What must pass? What worked or failed before the change?
+- What did you finish, and how did you verify it?
+- What failed, and why?
+- What did you decide? What should happen next?
 
-In writable implementation modes, use the project's progress format or an authorized plan file. Use session context when writes are unavailable. Update the record after important steps, failed attempts, and handoffs. Update it before a context reset.
+Keep earlier attempts. Redact sensitive data, then quote the exact lines that explain initial failures. Include the test name and `file:line` when available.
+
+Update the notes after key steps, failed attempts and handoffs, and before a context reset.
