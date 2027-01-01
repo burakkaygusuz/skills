@@ -1,5 +1,6 @@
 """Regression checks for the workflows and the skill packages."""
 
+import json
 import os
 import re
 import tempfile
@@ -133,6 +134,16 @@ class SkillPackageTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_changes_to_evals_do_not_start_a_release(self) -> None:
+        config = json.loads((ROOT / ".github/release/config.json").read_text())
+        self.assertEqual(
+            config["packages"]["skills"]["exclude-paths"],
+            sorted(
+                path.relative_to(ROOT).as_posix()
+                for path in ROOT.glob("skills/*/evals")
+            ),
+        )
+
     def test_shellcheck_reads_each_shell_script(self) -> None:
         scripts = {
             path.relative_to(ROOT).as_posix()
