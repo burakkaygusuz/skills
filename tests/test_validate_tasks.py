@@ -7,6 +7,7 @@ import os
 import re
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
@@ -416,16 +417,86 @@ class FileTests(unittest.TestCase):
         self.target.write_text(original)
         task["acceptance"] = ["CSV excludes hidden columns"]
         self.draft.write_text(json.dumps(make_doc(tasks=[task])))
-        errors = validator.save_tasks(self.draft, scope_change=True)
-        self.assertTrue(errors)
+        (error,) = validator.save_tasks(self.draft, scope_change=True)
+        self.assertIn("task 'T01' has new or changed checks", error)
         self.assertEqual(self.target.read_text(), original)
+
+        # The steps in the message work.
+        for status, evidence, scope_change in (
+            ("pending", [], True),
+            ("passed", ["Hidden columns are absent"], False),
+        ):
+            task |= {"status": status, "evidence": evidence}
+            self.draft.write_text(json.dumps(make_doc(tasks=[task])))
+            self.assertEqual(
+                validator.save_tasks(self.draft, scope_change=scope_change), []
+            )
+
+    def test_no_sequence_of_saves_reuses_evidence_for_other_checks(self) -> None:
+        """Follow every save from a passed task until no new state appears.
+
+        Old evidence may stay in its task or come with a new entry. The search skips
+        drafts that write evidence into a saved task without any. The validator cannot
+        tell old text there from a new result. In all other drafts, no other task or
+        check may ever pass.
+        """
+        evidence = ["Old checks passed"]
+        options = [
+            [None]
+            + [
+                make_task(id=key, acceptance=[check], status=status, evidence=proof)
+                for check, status, proof in product(
+                    ("old", "new"), ("pending", "passed"), ([], evidence)
+                )
+                if proof or status != "passed"
+            ]
+            for key in ("T01", "T02")
+        ]
+        states = [
+            json.dumps(make_doc(tasks=[task for task in tasks if task]))
+            for tasks in product(*options)
+        ]
+        passed = make_task(acceptance=["old"], status="passed", evidence=evidence)
+        start = json.dumps(make_doc(tasks=[passed]))
+        self.assertIn(start, states)
+        reached, queue = {start}, [start]
+        while queue:
+            current = queue.pop()
+            unproven = {
+                task["id"]
+                for task in json.loads(current)["tasks"]
+                if not task["evidence"]
+            }
+            for state, scope_change in product(states, (False, True)):
+                if state in reached or any(
+                    task["evidence"] and task["id"] in unproven
+                    for task in json.loads(state)["tasks"]
+                ):
+                    continue
+                self.target.write_text(current)
+                self.draft.write_text(state)
+                if not validator.save_tasks(self.draft, scope_change=scope_change):
+                    reached.add(state)
+                    queue.append(state)
+        for state in reached:
+            for task in json.loads(state)["tasks"]:
+                if task["status"] == "passed":
+                    self.assertEqual(task, passed)
+        # Changed checks, a new task and a removed task stay possible.
+        for tasks in (
+            [make_task(acceptance=["new"])],
+            [passed, make_task(id="T02", acceptance=["new"])],
+            [],
+        ):
+            self.assertIn(json.dumps(make_doc(tasks=tasks)), reached)
 
     def test_scope_guard_compares_by_id(self) -> None:
         for tasks in ([], [make_task(acceptance=["different"])]):
             self.target.write_text(json.dumps(make_doc()))
             self.draft.write_text(json.dumps(make_doc(tasks=tasks)))
             self.assertEqual(validator.validate_tasks_file(self.draft), [])
-            self.assertTrue(validator.save_tasks(self.draft))
+            (error,) = validator.save_tasks(self.draft)
+            self.assertIn("ask the user to approve the change", error)
             self.assertEqual(json.loads(self.target.read_bytes()), make_doc())
             self.assertEqual(validator.save_tasks(self.draft, scope_change=True), [])
         self.target.write_text(json.dumps(make_doc()))

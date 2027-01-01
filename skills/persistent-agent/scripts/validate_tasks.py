@@ -334,16 +334,21 @@ def validate_tasks_file(path: Path) -> list[str]:
 
 
 def _check_scope(old: Checkpoint, new: Checkpoint, approved: bool) -> list[str]:
-    updates = {task["id"]: task for task in new["tasks"]}
-    for task in old["tasks"]:
-        update = updates.get(task["id"])
-        if update and update["acceptance"] == task["acceptance"]:
-            continue
-        if not approved:
-            return ["Task removed or acceptance changed without a scope change"]
-        if update and update["status"] == "passed":
-            return [f"Task {task['id']}: save changed checks before marking it passed"]
-    return []
+    """Old evidence says nothing about new checks, so new or changed tasks need none."""
+    before = {task["id"]: task["acceptance"] for task in old["tasks"]}
+    after = {task["id"]: task["acceptance"] for task in new["tasks"]}
+    if not approved and any(after.get(key) != before[key] for key in before):
+        return [
+            "Task removed or acceptance changed without a scope change. Restore it, or"
+            " ask the user to approve the change and then add --scope-change"
+        ]
+    return [
+        f"task '{task['id']}' has new or changed checks. Move any evidence to"
+        " progress.md, set the task to 'pending' and save. Then verify it"
+        for task in new["tasks"]
+        if before.get(task["id"]) != task["acceptance"]
+        and (task["status"] == "passed" or task["evidence"])
+    ]
 
 
 def save_tasks(candidate: Path, *, scope_change: bool = False) -> list[str]:
