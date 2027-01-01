@@ -4,7 +4,7 @@ description: Start, resume, verify, or hand off long-running work across session
 license: MIT
 compatibility: Requires Python 3.9+. Git is optional.
 metadata:
-  version: '1.5.0' # x-release-please-version
+  version: '1.5.1' # x-release-please-version
 ---
 
 # Persistent Agent

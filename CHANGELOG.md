@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/burakkaygusuz/skills/compare/v1.5.0...v1.5.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **skills:** state requirements and stop leftover processes ([#21](https://github.com/burakkaygusuz/skills/issues/21)) ([7bac1db](https://github.com/burakkaygusuz/skills/commit/7bac1dbbd1975bc4d3898edb5943faa2f523e08d))
+
 ## [1.5.0](https://github.com/burakkaygusuz/skills/compare/v1.4.0...v1.5.0) (2027-01-01)
 
 
