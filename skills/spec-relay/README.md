@@ -2,7 +2,7 @@
 
 Use Spec Relay to build an app from a specification over several sessions. It records progress and tests each feature from the user's point of view.
 
-![The agent turns a specification into a feature list, checks existing features, then builds, tests and records one feature at a time.](../../docs/images/spec-relay-workflow.svg)
+![The agent turns a specification into a feature list and saves a baseline. In each session, it checks the baseline, smoke-tests passing features, then picks, builds, tests, marks and records one feature at a time. Explicit requirement changes go through a separate check before saving a new baseline.](../../docs/images/spec-relay-workflow.png)
 
 ## Use
 

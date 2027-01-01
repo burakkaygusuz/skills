@@ -4,7 +4,7 @@ Use Loop Engineering to plan a migration, fix a bug, review changes or check whe
 
 Plans and reviews leave files unchanged. For interface changes, the agent checks the result in a browser. It reports what it tested and what remains uncertain.
 
-![The agent studies the task, checks changes, reviews the result and retries failed checks before reporting.](../../docs/images/loop-engineering-workflow.svg)
+![The agent checks permissions and chooses a path: plan or review, checks only, or code changes. Code changes run baseline checks, edit with tests and UI checks, rerun the full suite, retry up to five times or stop after three tries without progress, optionally score with score.py, and report evidence with a delivery status.](../../docs/images/loop-engineering-workflow.png)
 
 ## Use
 

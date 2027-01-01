@@ -459,11 +459,15 @@ class ImageTests(unittest.TestCase):
                 with self.subTest(content=content):
                     errors = validate_svg(path)
                     self.assertTrue(any(snippet in err for err in errors), errors)
-        svgs = sorted((ROOT / "docs" / "images").glob("*.svg"))
-        self.assertTrue(svgs)
-        for svg in svgs:
+        images = ROOT / "docs" / "images"
+        for svg in sorted(images.glob("*.svg")):
             with self.subTest(svg=svg.name):
                 self.assertEqual(validate_svg(svg), [])
+        pngs = sorted(images.glob("*.png"))
+        self.assertTrue(pngs)
+        for png in pngs:
+            with self.subTest(png=png.name):
+                self.assertEqual(png.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
 
 class MainTests(unittest.TestCase):
