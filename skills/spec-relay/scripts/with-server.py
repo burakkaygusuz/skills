@@ -26,9 +26,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import NoReturn
 
 START_FAILED = 125
+received: list[int] = []
 
 
 class StartError(Exception):
@@ -72,6 +72,8 @@ def wait_until_ready(
 ) -> list[int] | None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if received:
+            return None
         if app.poll() is not None:
             raise StartError(f"the app stopped with exit status {app.returncode}")
         try:
@@ -92,27 +94,27 @@ def wait_until_ready(
     return pids
 
 
-def stop(app: subprocess.Popen[bytes]) -> None:
+def stop(app: subprocess.Popen[bytes]) -> bool:
+    """Stop the process group of the app. Return False if it may still run."""
     for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 2)):
-        try:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(app.pid, sig)
-        except (ProcessLookupError, PermissionError):
-            break
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             app.poll()
             try:
                 os.killpg(app.pid, 0)
-            except (ProcessLookupError, PermissionError):
-                return
+            except ProcessLookupError:
+                return True
+            except PermissionError:
+                pass
             time.sleep(0.02)
+    return False
 
 
-def stop_command(command: subprocess.Popen[bytes]) -> None:
-    pids = [command.pid]
+def add_descendants(pids: list[int]) -> None:
     ps = shutil.which("ps")
     if ps:
-        # COMMAND shares our process group, so that it can read from the terminal.
         table = subprocess.run(
             [ps, "-A", "-o", "pid=", "-o", "ppid="],
             check=False,
@@ -121,7 +123,21 @@ def stop_command(command: subprocess.Popen[bytes]) -> None:
         )
         rows = [line.split() for line in table.stdout.splitlines()]
         for parent in pids:
-            pids += [int(pid) for pid, ppid in rows if int(ppid) == parent]
+            pids += [
+                int(pid)
+                for pid, ppid in rows
+                if int(ppid) == parent and int(pid) not in pids
+            ]
+
+
+def stop_command(command: subprocess.Popen[bytes]) -> None:
+    pids = [command.pid]
+    deadline = time.monotonic() + 0.25
+    while True:
+        add_descendants(pids)
+        if command.poll() is not None or time.monotonic() >= deadline:
+            break
+        time.sleep(0.02)
     # The parent goes first, so that it cannot start more children.
     command.kill()
     for pid in pids[1:]:
@@ -130,12 +146,12 @@ def stop_command(command: subprocess.Popen[bytes]) -> None:
     command.wait()
 
 
-def interrupt(_signum: int, _frame: object) -> NoReturn:
-    raise KeyboardInterrupt
+def record(signum: int, _frame: object) -> None:
+    received.append(signum)
 
 
 def ignore_signals() -> None:
-    """Do not let another signal interrupt the cleanup."""
+    """Keep a later signal from stopping ps, which the cleanup runs."""
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, signal.SIG_IGN)
 
@@ -165,10 +181,12 @@ def main() -> int:
         "PORT": str(port),
         "BASE_URL": f"http://localhost:{port}",
     }
-    signal.signal(signal.SIGTERM, interrupt)
+    received.clear()
+    signal.signal(signal.SIGTERM, record)
     # nohup ignores SIGHUP to keep the program running.
-    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
-        signal.signal(signal.SIGHUP, interrupt)
+    for sig in (signal.SIGINT, signal.SIGHUP):
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, record)
     with tempfile.TemporaryFile("w+", errors="replace") as log:
         app = subprocess.Popen(
             ["sh", args.start],
@@ -180,6 +198,8 @@ def main() -> int:
         )
         try:
             pids = wait_until_ready(app, port, args.timeout)
+            if received:
+                return 130
             shown = ", ".join(map(str, pids)) if pids else "unknown"
             print(
                 f"app: port {port}, PID {app.pid}, listener PID {shown}",
@@ -195,7 +215,10 @@ def main() -> int:
                     flush=True,
                 )
             if not args.command:
-                app.wait()
+                while not received and app.poll() is None:
+                    time.sleep(0.02)
+                if received:
+                    return 130
                 raise StartError(f"the app stopped with exit status {app.returncode}")
             command = args.command[0] if len(args.command) == 1 else args.command
             try:
@@ -208,22 +231,26 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 127 if isinstance(e, FileNotFoundError) else 126
-            try:
-                return child.wait()
-            except KeyboardInterrupt:
+            while not received and child.poll() is None:
+                time.sleep(0.02)
+            if received:
                 ignore_signals()
                 stop_command(child)
-                raise
+                return 130
+            return child.wait()
         except StartError as e:
             log.seek(0)
             print(f"error: {e}\n{log.read()[-2000:]}", file=sys.stderr)
-            return START_FAILED
-        except KeyboardInterrupt:
-            return 130
+            return 130 if received else START_FAILED
         finally:
-            ignore_signals()
-            stop(app)
-            print("app: stopped", file=sys.stderr)
+            if stop(app):
+                print("app: stopped", file=sys.stderr)
+            else:
+                print(
+                    "warning: could not stop the app. Processes in the group of"
+                    f" PID {app.pid} may still run.",
+                    file=sys.stderr,
+                )
 
 
 if __name__ == "__main__":

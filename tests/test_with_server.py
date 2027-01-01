@@ -13,7 +13,9 @@ import tempfile
 import threading
 import time
 import unittest
+from itertools import count
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, call, patch
 
 from tests import load_script, run_script
@@ -112,6 +114,28 @@ class WithServerTests(unittest.TestCase):
         self.assertEqual(helper.wait(timeout=10), 130)
         self.assertFalse(alive(child))
 
+    def test_ctrl_c_gives_the_command_a_short_time_to_clean_up(self) -> None:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        cleanup = "sleep 30 & echo $! > late.pid; sleep 0.1; touch cleaned; exit"
+        (self.root / "init.sh").write_text(f"exec {LISTENER}\n")
+        command = f"trap '{cleanup}' INT; sleep 30 & echo $! > child.pid; wait"
+        helper = subprocess.Popen(
+            [sys.executable, "-I", str(HELPER), "--", command],
+            cwd=self.root,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self.addCleanup(helper.wait)
+        self.addCleanup(helper.kill)
+        child = self.wait_for_pid("child.pid")
+        os.killpg(helper.pid, signal.SIGINT)  # as a terminal does on Ctrl-C
+        late = self.wait_for_pid("late.pid")
+        helper.send_signal(signal.SIGTERM)
+        self.assertEqual(helper.wait(timeout=10), 130)
+        self.assertTrue((self.root / "cleaned").exists())
+        self.assertFalse(alive(child))
+        self.assertFalse(alive(late))
+
     def test_an_ignored_hangup_stays_ignored_and_ps_is_optional(self) -> None:
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         started = self.root / "started"
@@ -136,6 +160,78 @@ class WithServerTests(unittest.TestCase):
                 sender.join()
                 self.assertEqual(status, 130, log)
                 self.assertEqual(alive(self.wait_for_pid("child.pid")), survives)
+
+    def test_a_signal_just_after_a_start_leaves_nothing_running(self) -> None:
+        (self.root / "init.sh").write_text(f"exec {LISTENER}\n")
+        popen = subprocess.Popen
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            for target in (1, 2):  # the app, then COMMAND
+                started: list[subprocess.Popen[Any]] = []
+
+                def start(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:  # noqa: ANN401
+                    process = popen(*args, **kwargs)
+                    if "env" in kwargs:
+                        started.append(process)  # noqa: B023
+                        self.addCleanup(kill_leftover, process.pid)
+                        if len(started) == target:  # noqa: B023
+                            os.kill(os.getpid(), sig)  # noqa: B023
+                    return process
+
+                signal.signal(signal.SIGINT, signal.default_int_handler)
+                signal.signal(signal.SIGHUP, signal.SIG_DFL)
+                with (
+                    self.subTest(signal=sig.name, after_start=target),
+                    patch.object(subprocess, "Popen", start),
+                    patch.object(sys, "argv", [str(HELPER), "--", "sleep 30"]),
+                    contextlib.chdir(self.root),
+                    contextlib.redirect_stderr(io.StringIO()) as log,
+                ):
+                    try:
+                        status = server.main()
+                    except KeyboardInterrupt:
+                        self.fail("the signal escaped the helper")
+                    self.assertEqual(status, 130, log.getvalue())
+                    for process in started:
+                        self.assertIsNotNone(process.poll())
+
+    def test_the_app_and_the_command_get_normal_signal_handling(self) -> None:
+        probe = (
+            f"{PYTHON} -c 'from signal import *;"
+            " assert getsignal(SIGINT) == default_int_handler;"
+            " assert getsignal(SIGTERM) == getsignal(SIGHUP) == SIG_DFL;"
+            " assert not pthread_sigmask(SIG_BLOCK, [])'"
+        )
+        # A handler, unlike an ignored signal, is not passed to the helper.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.signal(signal.SIGHUP, signal.default_int_handler)
+        helper = self.start_helper(
+            f"{probe} && touch app-ok; exec {LISTENER}",
+            "--",
+            f"{probe} && test -f app-ok",
+        )
+        self.assertEqual(helper.wait(timeout=20), 0)
+
+    def test_warns_if_the_app_cannot_be_stopped(self) -> None:
+        (self.root / "init.sh").write_text("exec sleep 30\n")
+        for error in (PermissionError, None):
+            apps: list[int] = []
+
+            def ready(app: subprocess.Popen[bytes], _port: int, _wait: float) -> None:
+                apps.append(app.pid)  # noqa: B023
+                self.addCleanup(kill_leftover, app.pid)
+
+            with (
+                self.subTest(error=error),
+                patch.object(server, "wait_until_ready", side_effect=ready),
+                patch.object(os, "killpg", side_effect=error),
+                patch.object(server.time, "monotonic", side_effect=count(step=3)),
+                patch.object(sys, "argv", [str(HELPER), "--", "true"]),
+                contextlib.chdir(self.root),
+                contextlib.redirect_stderr(io.StringIO()) as log,
+            ):
+                self.assertEqual(server.main(), 0, log.getvalue())
+                self.assertNotIn("app: stopped", log.getvalue())
+                self.assertRegex(log.getvalue(), rf"warning: .*PID {apps[0]}\b")
 
     def test_port_probe_and_missing_lsof(self) -> None:
         with patch.object(shutil, "which", return_value=None):
