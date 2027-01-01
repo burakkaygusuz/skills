@@ -215,6 +215,9 @@ class AgentTests(unittest.TestCase):
                 return codex_agent.brew_runtime(root / "Cellar", node / "bin" / tool)
 
             self.assertIn(config, paths("node"))
+            tools = {"node": str(node / "bin/node")}
+            with patch.object(codex_agent.shutil, "which", side_effect=tools.get):
+                self.assertIn(str(config), codex_agent.runtime_paths())
             self.assertFalse({config.parent, root / "etc"} & set(paths("node")))
             self.assertNotIn(config, paths("other"))
             config.unlink()
