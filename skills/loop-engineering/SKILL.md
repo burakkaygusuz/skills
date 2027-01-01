@@ -42,7 +42,7 @@ Read the repository instructions. Ask about missing details only if they affect 
 3. Add regression tests for bug fixes and new behavior. Confirm that each new check detects a violation, then restore the files. Set a time limit for these trial runs so a hanging test cannot stall the work.
 4. Preserve valid assertions and required checks. Get explicit approval before weakening a check or rule. Never bypass or mock a required check to claim success. Use only environment values the user or project provides.
 5. For interface changes, open the app in a visible or headless browser. Inspect what users can see. Testing the page structure alone cannot show whether a control is visible.
-6. After each edit, run the fastest check that exercises the changed behavior. After the last edit, run the full suite and any affected checks it omits. Compare the diff with the request. Stop after five attempts to fix problems, or after three consecutive attempts without progress. Then report what still fails.
+6. After each edit, run the fastest check that exercises the changed behavior. After the last edit, run the full suite and any affected checks it omits. Compare the diff with the request. Stop after five attempts to fix problems, or after three consecutive attempts without progress. An attempt is a finished fix that you have checked, whether the check passes or fails. Then report what still fails.
 
 ## Choose a reference
 

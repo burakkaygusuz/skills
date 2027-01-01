@@ -17,17 +17,17 @@ This report uses these terms:
 
 This section compares the current files with commit `600a9df`.
 
-The 12 Markdown files that agents read shrank by 5,318 bytes (15.1%). This does not predict how many tokens a request saves, because an agent loads only the skills and references that it needs. Tool help and output also use tokens.
+The 12 Markdown files that agents read shrank by 4,477 bytes (12.7%). This does not predict how many tokens a request saves, because an agent loads only the skills and references that it needs. Tool help and output also use tokens.
 
 | Source | Bytes before | Bytes after | What we did |
 |---|---:|---:|---|
 | `AGENTS.md` and `CLAUDE.md` | 873 | 402 | Kept the check command, the writing rule and the line that imports `AGENTS.md` into `CLAUDE.md`. Code now detects when to test installation. |
-| `loop-engineering/SKILL.md` | 5,559 | 5,462 | Kept the rules for approval, error evidence, time limits and sign-off. |
-| `persistent-agent/SKILL.md` | 8,005 | 6,676 | The validator now saves the checkpoint and protects its acceptance checks. |
-| `spec-relay/SKILL.md` | 7,315 | 6,978 | The checker now compares changed flags with a copy from before the edit. Kept the rules for approval, baseline recovery and verification. |
-| Five references | 10,680 | 7,636 | A Python script now calculates the score. Kept the tested checkpoint example, the handoff format and the criteria that need judgment. |
+| `loop-engineering/SKILL.md` | 5,559 | 5,632 | Kept the rules for approval, error evidence, time limits and sign-off. |
+| `persistent-agent/SKILL.md` | 8,005 | 6,986 | The validator now saves the checkpoint and protects its acceptance checks. |
+| `spec-relay/SKILL.md` | 7,315 | 7,214 | The checker now compares changed flags with a copy from before the edit. Kept the rules for approval, baseline recovery and verification. |
+| Five references | 10,680 | 7,761 | A Python script now calculates the score. Kept the tested checkpoint example, the handoff format and the criteria that need judgment. |
 | Two Markdown templates | 2,848 | 2,808 | Kept the report and progress formats. |
-| **Total** | **35,280** | **29,962** | |
+| **Total** | **35,280** | **30,803** | |
 
 The counts include front matter. They exclude YAML files that help agents find skills, JSON examples and shell scripts. We did not change the evaluation prompts, sample projects or expected skill choices. We reworded some expected results and acceptance criteria to make them clearer, but they require the same behavior.
 
@@ -49,7 +49,7 @@ All 11 cases now have graders. The [results below](#results) come from earlier g
 ### What the local tests show
 
 - **Changed features:** the checker finds every wrong flag after an edit. The test keeps two requirements, edits one that passed and adds one. It tries 384 combinations of order and flags. The format check alone accepts all 384. With `--previous-file`, the checker accepts the 24 correct lists and rejects the other 360. The comparison uses the list from just before the edit, because a saved baseline can have old flags.
-- **Checkpoints:** by default, the validator refuses to save a checkpoint that removes a task or replaces an acceptance check. The original file stays the same. The tests also cover an intended scope change, a damaged checkpoint, a different goal, a symlink and a failed save. The save is safe only if one process writes at a time. The option that allows a scope change does not prove that the user agreed.
+- **Checkpoints:** by default, the validator refuses to save a checkpoint that removes a task or replaces an acceptance check. The original file stays the same. Even with an approved scope change, a new or changed task must first be saved as unverified and without evidence. A test follows every sequence of saves for up to two tasks. It finds no way to carry old evidence over to new checks. The test leaves out one case that the validator cannot detect: an agent can write old evidence into the task again and present it as a new result. The tests also cover an intended scope change, a damaged checkpoint, a different goal, a symlink and a failed save. The save is safe only if one process writes at a time. The option that allows a scope change does not prove that the user agreed.
 - **Scores:** the script calculates 78.5 for ratings from 10 down to 4, and 37.5 for ratings 0 and 10 with weights 25 and 15. It reports `INCOMPLETE` if evidence is missing, and it rejects invalid ratings. The agent must still choose each rating from evidence.
 - **Installation:** by default, `scripts/check.py` tests installation only if the skill layout or the marketplace file differs from HEAD. The tests use a temporary Git repository with no change, a wording edit, a marketplace edit, and new, staged and deleted skill files.
 

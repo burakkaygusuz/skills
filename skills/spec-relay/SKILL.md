@@ -91,7 +91,7 @@ The helper waits for startup, runs the command and stops its own processes. Grou
 
 ## Report results
 
-Stop when the request is complete, the user says stop or no further work is possible within scope. Claim completion only when every entry passes and all required checks succeed. Flag any unverified results separately from the saved counts.
+Stop when the request is complete, the user says stop or no further work is possible within scope. Claim completion only when every entry passes, all required checks succeed and no feature is unverified. List unverified features separately from the saved counts.
 
 - Name verified features. Give each exact redacted command, exit status and result. Quote relevant failure output after redaction.
 - For feature work, include all counts, even zeros. Use `Passing: N. Remaining: M (B blocked).` The remaining count includes blocked features. Explain blockers.
