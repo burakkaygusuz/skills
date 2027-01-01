@@ -410,6 +410,16 @@ class FileTests(unittest.TestCase):
                 self.assertTrue(self.target.samefile(self.draft))
                 self.assertEqual(self.target.read_bytes(), content)
 
+    def test_scope_change_cannot_carry_a_pass_to_new_checks(self) -> None:
+        task = make_task(status="passed", evidence=["CSV filter passed"])
+        original = json.dumps(make_doc(tasks=[task]))
+        self.target.write_text(original)
+        task["acceptance"] = ["CSV excludes hidden columns"]
+        self.draft.write_text(json.dumps(make_doc(tasks=[task])))
+        errors = validator.save_tasks(self.draft, scope_change=True)
+        self.assertTrue(errors)
+        self.assertEqual(self.target.read_text(), original)
+
     def test_scope_guard_compares_by_id(self) -> None:
         for tasks in ([], [make_task(acceptance=["different"])]):
             self.target.write_text(json.dumps(make_doc()))

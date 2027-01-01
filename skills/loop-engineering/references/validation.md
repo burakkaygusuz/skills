@@ -12,7 +12,7 @@ Find repeatable checks in the project documentation, configuration files and con
 | Dependencies or settings | Check the build, lockfile and integrations. Run available security scans on code and dependencies. |
 | Performance | Compare measurements before and after the change under the same conditions. Record those conditions. |
 
-Add or update automated tests for new features, refactoring and security fixes. Reload the page or query stored data to verify that changes persist.
+Add or update automated tests for new features, refactoring and security fixes. For persistent changes, reload the page or query stored data. For rules that must hold across many inputs, use property tests when available. Check the rule independently of the implementation.
 
 Add regression checks when changing `AGENTS.md`, skills or automated checks. List unrelated failures under `Open risks` when earlier results confirm them.
 

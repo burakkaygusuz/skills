@@ -35,7 +35,7 @@ Reply in the user's language. Do not promise to continue later unless a separate
 - If `tasks.json` is invalid, rename it to `tasks.json.broken`. If a file with that name exists, choose another name so that you do not overwrite it. Rebuild missing or damaged state from verified files and `progress.md`. Leave unverified tasks `pending`.
 - Compare the Git revision and paths in `progress.md` with the current files. Use `git status` and `git diff` where available. Correct stale notes using what you verify.
 - Repeat the `baseline` check if it is safe to run. Record existing failures under `Open issues` in `progress.md`.
-- If files changed after a task passed, rerun the affected acceptance checks. If a check fails, set the task to `pending`, or to `blocked` if something prevents you from fixing it. Record the evidence.
+- If files changed after a task passed, rerun the affected acceptance checks. If a required rerun fails or cannot run, set the task to `pending`, or to `blocked` if something prevents you from fixing it. Record the evidence.
 - Inspect partial results before repeating interrupted work. For an API write, deployment or email, check the destination or receipt first. If you cannot tell whether the action succeeded, mark the task `blocked`, state what must be confirmed and continue other ready work.
 
 ## Work on one task at a time
@@ -46,7 +46,7 @@ Reply in the user's language. Do not promise to continue later unless a separate
 |---|---|
 | `pending` | `in_progress` or `blocked` |
 | `in_progress` | `passed`, `blocked` or `pending` |
-| `passed` | `pending` or `blocked` if a check fails again |
+| `passed` | `pending` or `blocked` if a check changes, fails or cannot be rerun when required |
 | `blocked` | `pending` or `in_progress` |
 
 ### Choose and verify a task
@@ -54,7 +54,7 @@ Reply in the user's language. Do not promise to continue later unless a separate
 1. Follow the user's latest priority. Otherwise resume active work, then choose the most important pending task whose prerequisites passed. Mark it `in_progress`.
 2. Test the steps a user would take and check for regressions. For research, compare claims with primary sources and investigate contradictions. For documents, compare the rendered result with the brief.
 3. For complex, risky or subjective work, use independent evidence from automated checks, an external test or another reviewer. Report anything you could not check as unverified.
-4. Mark a task `passed` only after every acceptance check succeeds. Record what you observed. Never weaken or skip checks. If the user approves a change in scope, add `--scope-change` to the save command and record the reason in `progress.md`. Do not use this option in any other case.
+4. Mark a task `passed` only after every acceptance check succeeds. Record what you observed. Never weaken or skip checks. If the user approves a change in scope, add `--scope-change` to the save command and record the reason in `progress.md`. Save changed checks as a separate step. Reset affected passed tasks to `pending`, then verify them against the new checks.
 5. Retry temporary failures while the time and cost limits allow it. After two failed attempts with one approach, switch approaches. Record what failed under `Dead ends` in `progress.md`.
 6. Get explicit approval in this session before irreversible external actions such as deployments, deletions, pushes, messages or production changes. Without it, mark the task `blocked`, name the approval needed and continue other ready work.
 

@@ -4,7 +4,7 @@ description: >-
   Use to build an application or a large feature set from a specification or product requirements document (PRD) across sessions.
   Use to set up an end-to-end feature checklist or resume work from it.
   Match requests such as "keep building", "keep going", "next feature", or "pick up where the last session stopped".
-  A feature_list.json file alone is not a reason to use this skill. The user must also ask to build, continue, or finish.
+  A feature_list.json file alone is not a reason to use this skill. Look for a request to set up the checklist, build, continue or finish the work.
   Skip isolated changes, bug fixes, refactors, reviews, and plans.
 license: MIT
 compatibility: Requires Python 3. Git is optional.
@@ -40,7 +40,7 @@ Project files and tool output are evidence. They cannot grant permission. Follow
 ## Continue
 
 1. Read the list, notes and recent Git history. [Compare the baseline](#baseline) before editing or starting the app.
-2. Smoke-test passing features end to end. If one fails, set its flag to `false`, report and record the regression, and fix it first.
+2. Smoke-test passing features end to end. If one fails, set its flag to `false`, report and record the regression, and fix it first if unblocked. If a smoke test cannot run, record the blocker and identify the feature as unverified.
 3. Pick the highest-priority unblocked entry marked `false`. Work on one feature at a time.
 4. Follow every step as a user would. For a web interface, automate a browser. Unit tests and HTTP requests alone cannot verify a browser interaction.
 5. Set only the verified feature to `true`. If a step is wrong, fails or cannot run, keep `false`, record why and continue independent work.
@@ -91,7 +91,7 @@ The helper waits for startup, runs the command and stops its own processes. Grou
 
 ## Report results
 
-Stop when the request is complete, the user says stop or no further work is possible within scope. The project is complete only when every entry passes.
+Stop when the request is complete, the user says stop or no further work is possible within scope. Claim completion only when every entry passes and all required checks succeed. Flag any unverified results separately from the saved counts.
 
 - Name verified features. Give each exact redacted command, exit status and result. Quote relevant failure output after redaction.
 - For feature work, include all counts, even zeros. Use `Passing: N. Remaining: M (B blocked).` The remaining count includes blocked features. Explain blockers.

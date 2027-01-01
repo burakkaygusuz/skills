@@ -333,6 +333,19 @@ def validate_tasks_file(path: Path) -> list[str]:
     return _parse_checkpoint(raw_text, path)[1]
 
 
+def _check_scope(old: Checkpoint, new: Checkpoint, approved: bool) -> list[str]:
+    updates = {task["id"]: task for task in new["tasks"]}
+    for task in old["tasks"]:
+        update = updates.get(task["id"])
+        if update and update["acceptance"] == task["acceptance"]:
+            continue
+        if not approved:
+            return ["Task removed or acceptance changed without a scope change"]
+        if update and update["status"] == "passed":
+            return [f"Task {task['id']}: save changed checks before marking it passed"]
+    return []
+
+
 def save_tasks(candidate: Path, *, scope_change: bool = False) -> list[str]:
     """Install exactly the validated bytes under the single-writer contract."""
     target = candidate.parent / "tasks.json"
@@ -355,13 +368,9 @@ def save_tasks(candidate: Path, *, scope_change: bool = False) -> list[str]:
                 ]
             if old["project"] != new["project"] or old["goal"] != new["goal"]:
                 return ["Project or goal differs from the saved checkpoint"]
-            if not scope_change:
-                checks = {task["id"]: task["acceptance"] for task in new["tasks"]}
-                for task in old["tasks"]:
-                    if checks.get(task["id"]) != task["acceptance"]:
-                        return [
-                            "Task removed or acceptance changed without a scope change"
-                        ]
+            errors = _check_scope(old, new, scope_change)
+            if errors:
+                return errors
         with tempfile.TemporaryDirectory(dir=target.parent) as directory:
             temporary = Path(directory) / target.name
             temporary.write_bytes(content)
