@@ -150,7 +150,39 @@ def _strip_yaml_scalar(raw: str) -> str:
     return text.split("#", 1)[0].strip()
 
 
+def _text(value: object) -> str:
+    """Return a scalar as text, or nothing. The library reads every scalar as text."""
+    text = value.strip() if isinstance(value, str) else ""
+    return "" if text.lower() in {"null", "~"} else text
+
+
+def _key_line(lines: list[str], *keys: str) -> int:
+    """Find the line of a nested key, because the library gives no line numbers."""
+    index = start = indent = 0
+    for key in keys:
+        pattern = re.compile(rf"""[ ]{{{indent}}}(["']?){key}\1\s*:""")
+        for index in range(start, len(lines)):
+            if pattern.match(lines[index]):
+                break
+        else:
+            return 1
+        start = index + 1
+        indent = next(
+            (
+                len(line) - len(line.lstrip(" "))
+                for line in lines[start:]
+                if line.strip() and not line.lstrip().startswith("#")
+            ),
+            0,
+        )
+    return index + 1
+
+
 def check_frontmatter_standards(manifests: list[Path]) -> list[Error]:
+    # Imported here so that the test loader can import this module without the library.
+    from skills_ref.errors import ParseError  # ty: ignore[import-not-found]
+    from skills_ref.parser import parse_frontmatter  # ty: ignore[import-not-found]
+
     errors: list[Error] = []
     for manifest in manifests:
         try:
@@ -185,59 +217,41 @@ def check_frontmatter_standards(manifests: list[Path]) -> list[Error]:
             )
             continue
 
-        license_entry: tuple[int, str] | None = None
-        version_entry: tuple[int, str] | None = None
-        in_metadata = False
-        metadata_indent: int | None = None
+        block = "\n".join(lines[1:close_index])
+        try:
+            fields, _ = parse_frontmatter(f"---\n{block}\n---\n")
+        except ParseError as exc:
+            message = f"Fix the YAML frontmatter: {' '.join(str(exc).split())}"
+            errors.append((manifest, 1, message))
+            continue
+        metadata = fields.get("metadata")
+        version = _text(metadata.get("version") if isinstance(metadata, dict) else None)
+        head = lines[:close_index]
 
-        for index in range(1, close_index):
-            line = lines[index]
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            indent = len(line) - len(line.lstrip(" "))
-            if in_metadata:
-                if indent == 0:
-                    in_metadata = False
-                else:
-                    if metadata_indent is None:
-                        metadata_indent = indent
-                    if indent == metadata_indent and (
-                        match := re.match(r"^version:\s*(.*)$", stripped)
-                    ):
-                        version_entry = (index + 1, _strip_yaml_scalar(match.group(1)))
-                    continue
-            if indent == 0:
-                if match := re.match(r"^license:\s*(.*)$", stripped):
-                    license_entry = (index + 1, _strip_yaml_scalar(match.group(1)))
-                elif re.match(r"^metadata:\s*(?:#.*)?$", stripped):
-                    in_metadata = True
-                    metadata_indent = None
-
-        if license_entry is None or license_entry[1].lower() in {"", "null", "~"}:
+        if not _text(fields.get("license")):
             errors.append(
                 (
                     manifest,
-                    license_entry[0] if license_entry else 1,
+                    _key_line(head, "license"),
                     "Add a non-empty 'license' field to SKILL.md frontmatter.",
                 )
             )
-        if version_entry is None or version_entry[1].lower() in {"", "null", "~"}:
+        if not version:
             errors.append(
                 (
                     manifest,
-                    version_entry[0] if version_entry else 1,
+                    _key_line(head, "metadata", "version"),
                     "Add 'metadata.version' as a semver string (e.g. \"1.0.0\") in SKILL.md frontmatter.",
                 )
             )
-        elif not _SEMVER_RE.match(version_entry[1]):
+        elif not _SEMVER_RE.match(version):
             errors.append(
                 (
                     manifest,
-                    version_entry[0],
+                    _key_line(head, "metadata", "version"),
                     (
                         "Set 'metadata.version' to a semver string"
-                        f" (MAJOR.MINOR.PATCH, e.g. \"1.0.0\"), got '{version_entry[1]}'."
+                        f" (MAJOR.MINOR.PATCH, e.g. \"1.0.0\"), got '{version}'."
                     ),
                 )
             )

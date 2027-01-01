@@ -9,7 +9,7 @@ description: >-
 license: MIT
 compatibility: Requires a code repository and a shell. Optional scoring uses Python 3.9+.
 metadata:
-  version: "1.0.0"
+  version: '1.5.0' # x-release-please-version
 ---
 
 # Loop Engineering
@@ -62,12 +62,12 @@ Read the repository instructions. Ask about missing details only if they affect 
 
 Use this table to choose the status. If the user requested checks only, use the rules below the table instead.
 
-| Status | When to use it |
-|---|---|
-| `COMPLETED` | The change meets the request, passes required checks and causes no regressions. A plan or review covers the full request. |
+| Status                       | When to use it                                                                                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMPLETED`                  | The change meets the request, passes required checks and causes no regressions. A plan or review covers the full request.                                                   |
 | `COMPLETED WITH LIMITATIONS` | The work meets the request with minor limits, such as a missing optional tool or a confirmed unrelated failure. A full plan or review may lack some background information. |
-| `PARTIALLY COMPLETED` | You verified useful work, but a required check failed or remains unverified. Also use this for a regression or an incomplete plan or review. |
-| `BLOCKED` | A missing prerequisite, pending approval or retry limit prevents any useful verified result. |
+| `PARTIALLY COMPLETED`        | You verified useful work, but a required check failed or remains unverified. Also use this for a regression or an incomplete plan or review.                                |
+| `BLOCKED`                    | A missing prerequisite, pending approval or retry limit prevents any useful verified result.                                                                                |
 
 ### When the user requested checks only
 

@@ -6,14 +6,15 @@ import tempfile
 import types
 import unittest
 import xml.etree.ElementTree as ET
+from importlib.util import find_spec
 from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
 from tests import run_script
 
-if "skills_ref" not in sys.modules:
-    # CI installs the real package only to run the script.
+if find_spec("skills_ref") is None:
+    # check.py lists the tests without the package, then runs them with it.
     stub = types.ModuleType("skills_ref")
     stub.__dict__["validate"] = lambda _path: []
     sys.modules["skills_ref"] = stub
@@ -206,10 +207,9 @@ class CheckFrontmatterStandardsTests(unittest.TestCase):
                 ((actual_line, message),) = self.errors(content)
                 self.assertEqual(actual_line, line)
                 self.assertIn(snippet, message)
-        # An unclosed quote stays in the value.
         content = "---\nlicense: MIT\nmetadata:\n  version: '1.0.0\n---\n"
         ((_, message),) = self.errors(content)
-        self.assertIn("got ''1.0.0'", message)
+        self.assertIn("Fix the YAML frontmatter", message)
         missing = Path("no-such-folder/SKILL.md")
         ((path, _, message),) = check_frontmatter_standards([missing])
         self.assertEqual(path, missing)
@@ -222,6 +222,26 @@ class CheckFrontmatterStandardsTests(unittest.TestCase):
         ):
             with self.subTest(content=content):
                 self.assertEqual(self.errors(content), [])
+
+    def test_frontmatter_is_read_as_yaml(self) -> None:
+        version = "metadata:\n  version: 1.0.0\n"
+        for fields in (
+            f"license:\n  MIT\n{version}",
+            f'"license": MIT\n{version}',
+            "license: MIT\nmetadata :\n  version : 1.0.0\n",
+            "license: MIT\nmetadata:\n  version: |-\n    1.0.0\n",
+        ):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.errors(f"---\n{fields}---\n"), [])
+        for fields, line, snippet in (
+            (f"license: >-\n{version}", 2, "Add a non-empty 'license' field"),
+            ("license: MIT\nmetadata:\n  version: 1.0.0#1\n", 4, "got '1.0.0#1'"),
+            (f"license: MIT\nlicense: MIT\n{version}", 1, "Fix the YAML"),
+        ):
+            with self.subTest(fields=fields):
+                ((actual_line, message),) = self.errors(f"---\n{fields}---\n")
+                self.assertEqual(actual_line, line)
+                self.assertIn(snippet, message)
 
 
 class CheckMarkdownLinksTests(unittest.TestCase):
@@ -399,6 +419,7 @@ class ImageTests(unittest.TestCase):
                         '  icon_small: "assets/small.svg"',
                         "  icon_large: assets/large.png # comment",
                         "  # icon_small: assets/ignored.svg",
+                        '  icon_small: "assets/small.svg" # comment',
                     ]
                 )
                 + "\n",
@@ -421,6 +442,7 @@ class ImageTests(unittest.TestCase):
                         '  icon_small: ""',
                         "  icon_large: assets/missing.png",
                         "  icon_small: ../escape.svg",
+                        '  icon_small: "assets/unclosed.svg',
                     ]
                 )
                 + "\n",
@@ -432,6 +454,7 @@ class ImageTests(unittest.TestCase):
             self.assertIn("or remove the empty field", by_line[2])
             self.assertIn("The referenced icon file does not exist.", by_line[3])
             self.assertIn("must stay inside the skill directory.", by_line[4])
+            self.assertIn("The referenced icon file does not exist.", by_line[5])
             yaml_path.unlink()
             yaml_path.mkdir()
             ((_, _, message),) = check_openai_yaml_icons(skills_dir)
@@ -492,6 +515,8 @@ class MainTests(unittest.TestCase):
                         count,
                     )
                     self.assertIn("skills/alpha/SKILL.md:1: Fix", result.stdout)
+                    # Only the skills_ref results name this file without a line.
+                    self.assertIn("skills/alpha/SKILL.md: ", result.stdout)
             result = run_script(script, "--github", cwd=root)
             self.assertIn("::error file=README.md::Add the skill", result.stdout)
             self.assertIn(

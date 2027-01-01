@@ -10,7 +10,7 @@ When work resumes, the agent checks saved notes against current files. It seeks 
 
 ## Use
 
-[Install the skill](../../README.md#install). It needs Python 3 to check and save `tasks.json`. Then ask, for example:
+[Install the skill](../../README.md#install). It needs Python 3.9+ to check and save `tasks.json`. Then ask, for example:
 
 - "This migration will take several sessions. Set up checkpoints and start the first task."
 - "Pick up where the last session left off."

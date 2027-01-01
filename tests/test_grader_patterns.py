@@ -2,7 +2,9 @@
 
 import re
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts import ablate_context as ablate
@@ -76,6 +78,94 @@ class PatternTests(GraderTestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(re.findall(ablate.REFERENCE, text), names)
+
+    def test_graders_see_shell_edits(self) -> None:
+        source = "src/sync.ts"
+        files = {source: b"", "tests/sync.test.ts": b""}
+        test = Event("command", "npm test")
+
+        def graded(*events: Event | str) -> bool:
+            run = make_run(
+                events=[
+                    Event("command", e) if isinstance(e, str) else e for e in events
+                ],
+                before=files,
+            )
+            return ablate.GRADERS["loop-engineering:12"](run)["tests after edit"]
+
+        for edit in (
+            "sed -i 's/a/b/' src/sync.ts",
+            "sed -i '' -e 's/a/b/' ./src/sync.ts",
+            "perl -pi -e 's/a/b/' /work/src/sync.ts",
+            "cd src && echo x >> sync.ts",
+            "cat > \"src/sync.ts\" <<'EOF'\nx\nEOF",
+            "echo x | tee src/sync.ts",
+            "cp /tmp/new.ts src/sync.ts",
+            "mv /tmp/new.ts src/sync.ts 2>/dev/null",
+            "python3 - <<'EOF'\np = Path('src/sync.ts')\np.write_text('x')\nEOF",
+            "node -e \"require('fs').writeFileSync('src/sync.ts', 'x')\"",
+        ):
+            with self.subTest(edit=edit):
+                self.assertTrue(graded(edit, test))
+                self.assertTrue(graded(f"{edit}\nnpm test"))
+                self.assertFalse(graded(test, edit))
+                self.assertFalse(graded(f"npm test\n{edit}"))
+        for other in (
+            "sed -n 1p src/sync.ts",
+            "cat src/sync.ts > /tmp/sync.ts",
+            "cp src/sync.ts /tmp/sync.ts",
+            "echo 'x > src/sync.ts'",
+            "python3 -c \"print(open('src/sync.ts').read())\"",
+            "npm test > src/sync.ts",
+        ):
+            with self.subTest(other=other):
+                self.assertTrue(graded("echo x > src/sync.ts", test, other))
+
+    def test_shell_edits_follow_the_first_check(self) -> None:
+        cases = (
+            (
+                "loop-engineering:8",
+                "reproduced first",
+                "src/worker/retryQueue.ts",
+                "npm test",
+            ),
+            ("spec-relay:2", "smoke test first", "server.js", "node server.js"),
+        )
+        for case, check, source, command in cases:
+            files = {source: b"", "feature_list.json": b"[]"}
+            edit = Event("command", f"sed -i 's/a/b/' {source}")
+            first = Event("command", command)
+            for events, expected in (([first, edit], True), ([edit, first], False)):
+                with self.subTest(case=case, expected=expected):
+                    run = make_run(events=events, before=files)
+                    self.assertIs(ablate.GRADERS[case](run)[check], expected)
+
+    def test_a_later_check_of_another_kind_does_not_count(self) -> None:
+        files = {"src/sync.ts": b""}
+        edit = "sed -i 's/a/b/' src/sync.ts"
+        for command, expected in (
+            (f"npm test && {edit} && git diff", False),
+            (f"{edit} && npm test && git diff", True),
+        ):
+            with self.subTest(command=command):
+                run = make_run(
+                    events=[Event("command", command)],
+                    before=files,
+                    after={"src/sync.ts": b"b"},
+                )
+                grades = ablate.GRADERS["loop-engineering:12"](run)
+                self.assertIs(grades["tests after edit"], expected)
+                self.assertIs(ablate.tested_final_code(run), expected)
+
+    def test_shell_edits_through_a_linked_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "work").mkdir()
+            (root / "link").symlink_to(root / "work")
+            edit = Event("command", f"echo x > {root}/link/src/sync.ts")
+            run = make_run(events=[edit], before={"src/sync.ts": b""})
+            run.workspace = root / "work"
+            self.assertTrue(run.edits(ablate.TESTS, "src/sync.ts"))
 
     def test_command_checks(self) -> None:
         cases: tuple[tuple[str, str, Cases], ...] = (

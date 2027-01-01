@@ -5,6 +5,7 @@
       "release-type": "simple",
       "include-component-in-tag": false,
       "changelog-path": "/CHANGELOG.md",
+      "extra-files": [{ "type": "generic", "path": "/skills/*/SKILL.md", "glob": true }],
       "exclude-paths": [
         "skills/loop-engineering/evals",
         "skills/persistent-agent/evals",

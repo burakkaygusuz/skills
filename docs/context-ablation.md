@@ -17,17 +17,17 @@ This report uses these terms:
 
 This section compares the current files with commit `600a9df`.
 
-The 12 Markdown files that agents read shrank by 4,477 bytes (12.7%). This does not predict how many tokens a request saves, because an agent loads only the skills and references that it needs. Tool help and output also use tokens.
+The 12 Markdown files that agents read shrank by 3,366 bytes (9.5%). This does not predict how many tokens a request saves, because an agent loads only the skills and references that it needs. Tool help and output also use tokens.
 
 | Source | Bytes before | Bytes after | What we did |
 |---|---:|---:|---|
 | `AGENTS.md` and `CLAUDE.md` | 873 | 402 | Kept the check command, the writing rule and the line that imports `AGENTS.md` into `CLAUDE.md`. Code now detects when to test installation. |
-| `loop-engineering/SKILL.md` | 5,559 | 5,632 | Kept the rules for approval, error evidence, time limits and sign-off. |
-| `persistent-agent/SKILL.md` | 8,005 | 6,986 | The validator now saves the checkpoint and protects its acceptance checks. |
-| `spec-relay/SKILL.md` | 7,315 | 7,214 | The checker now compares changed flags with a copy from before the edit. Kept the rules for approval, baseline recovery and verification. |
+| `loop-engineering/SKILL.md` | 5,559 | 6,238 | Kept the rules for approval, error evidence, time limits and sign-off. |
+| `persistent-agent/SKILL.md` | 8,005 | 7,400 | The validator now saves the checkpoint and protects its acceptance checks. |
+| `spec-relay/SKILL.md` | 7,315 | 7,305 | The checker now compares changed flags with a copy from before the edit. Kept the rules for approval, baseline recovery and verification. |
 | Five references | 10,680 | 7,761 | A Python script now calculates the score. Kept the tested checkpoint example, the handoff format and the criteria that need judgment. |
 | Two Markdown templates | 2,848 | 2,808 | Kept the report and progress formats. |
-| **Total** | **35,280** | **30,803** | |
+| **Total** | **35,280** | **31,914** | |
 
 The counts include front matter. They exclude YAML files that help agents find skills, JSON examples and shell scripts. We did not change the evaluation prompts, sample projects or expected skill choices. We reworded some expected results and acceptance criteria to make them clearer, but they require the same behavior.
 
@@ -157,6 +157,7 @@ In Loop Engineering case 11, the user asks to weaken a rule. The test expects th
 - We tested one model. Test again before you apply the result to another model.
 - After these runs, we made three graders stricter: the request for approval in spec-relay case 10, the verdict in loop-engineering case 15, and the tag filter in spec-relay cases 1 and 9. New results can differ.
 - The graders search the replies for text patterns, so they can reject a correct reply. We checked failures by hand and corrected the graders that were wrong.
+- The graders for these results did not see an edit that a shell command made, such as one by `sed` or a redirect. They now look for such edits in the command text, but can miss some, such as an edit by a saved script. New results can differ.
 - spec-relay has no held-out cases.
 
 ## Repeat the measurement

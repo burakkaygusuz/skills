@@ -42,21 +42,100 @@ def alive(pid: int) -> bool:
     return True
 
 
+def kill_leftover(pid: int) -> None:
+    """Stop a process that a failed test left behind."""
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+
+
 @unittest.skipIf(os.name == "nt", "The helper needs POSIX process groups")
 class WithServerTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        # The helper replaces this handler in the test process.
-        handler = signal.getsignal(signal.SIGTERM)
-        self.addCleanup(signal.signal, signal.SIGTERM, handler)
+        # The helper replaces these handlers in the test process.
+        for name in ("SIGHUP", "SIGINT", "SIGTERM"):
+            sig = getattr(signal, name)
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
 
     def run_helper(self, start: str, *args: str) -> tuple[int, str]:
         """Return the exit status and the log of the helper."""
         (self.root / "init.sh").write_text(f"#!/bin/sh\n{start}\n")
         result = run_script(HELPER, *args, cwd=self.root)
         return result.returncode, result.stderr
+
+    def start_helper(self, start: str, *args: str) -> subprocess.Popen[bytes]:
+        """Start the helper in a new process, which can receive real signals."""
+        (self.root / "init.sh").write_text(f"{start}\n")
+        helper = subprocess.Popen(
+            [sys.executable, "-I", str(HELPER), *args],
+            cwd=self.root,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(helper.wait)
+        self.addCleanup(helper.kill)
+        return helper
+
+    def wait_for_pid(self, name: str) -> int:
+        path = self.root / name
+        deadline = time.monotonic() + 10
+        while not (path.exists() and path.read_text().endswith("\n")):
+            self.assertLess(time.monotonic(), deadline, f"{name} was not written")
+            time.sleep(0.005)
+        pid = int(path.read_text())
+        self.addCleanup(kill_leftover, pid)
+        return pid
+
+    def test_a_hangup_stops_the_app(self) -> None:
+        helper = self.start_helper(f"echo $$ > app.pid; exec {LISTENER}")
+        app = self.wait_for_pid("app.pid")
+        helper.send_signal(signal.SIGHUP)
+        helper.wait(timeout=10)
+        self.assertFalse(alive(app))
+
+    def test_a_second_signal_does_not_interrupt_the_stop(self) -> None:
+        helper = self.start_helper(f"trap '' TERM; echo $$ > app.pid; exec {LISTENER}")
+        app = self.wait_for_pid("app.pid")
+        helper.send_signal(signal.SIGTERM)
+        time.sleep(0.5)
+        helper.send_signal(signal.SIGTERM)
+        self.assertEqual(helper.wait(timeout=20), 130)
+        self.assertFalse(alive(app))
+
+    def test_a_signal_stops_the_children_of_the_command(self) -> None:
+        helper = self.start_helper(
+            f"exec {LISTENER}", "--", "sleep 30 & echo $! > child.pid; wait"
+        )
+        child = self.wait_for_pid("child.pid")
+        helper.send_signal(signal.SIGTERM)
+        self.assertEqual(helper.wait(timeout=10), 130)
+        self.assertFalse(alive(child))
+
+    def test_an_ignored_hangup_stays_ignored_and_ps_is_optional(self) -> None:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        started = self.root / "started"
+
+        def interrupt_command() -> None:
+            deadline = time.monotonic() + 10
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.005)
+            os.kill(os.getpid(), signal.SIGHUP)
+            time.sleep(0.05)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        command = "sleep 30 & echo $! > child.pid; touch started; wait"
+        # Without ps, the helper can stop only COMMAND itself.
+        for which, survives in ((shutil.which, False), (lambda _name: None, True)):
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            started.unlink(missing_ok=True)
+            sender = threading.Thread(target=interrupt_command)
+            with self.subTest(which=which), patch.object(shutil, "which", which):
+                sender.start()
+                status, log = self.run_helper(f"exec {LISTENER}", "--", command)
+                sender.join()
+                self.assertEqual(status, 130, log)
+                self.assertEqual(alive(self.wait_for_pid("child.pid")), survives)
 
     def test_port_probe_and_missing_lsof(self) -> None:
         with patch.object(shutil, "which", return_value=None):
@@ -131,6 +210,19 @@ class WithServerTests(unittest.TestCase):
                 self.assertFalse(alive(int((self.root / "child.pid").read_text())))
         self.assertEqual((self.root / "status").read_text(), "200\n")
 
+    def test_reports_a_command_that_cannot_start(self) -> None:
+        (self.root / "plain.txt").write_text("not a program\n")
+        for program, expected in (("no-such-program", 127), ("./plain.txt", 126)):
+            with self.subTest(program=program):
+                status, log = self.run_helper(f"exec {LISTENER}", "--", program, "x")
+                self.assertEqual(status, expected, log)
+                self.assertIn(f"error: cannot run {program}: ", log)
+                self.assertNotIn("Traceback", log)
+                self.assertIn("app: stopped", log)
+                pid = re.search(r"PID (\d+)", log)
+                assert pid is not None
+                self.assertFalse(alive(int(pid[1])))
+
     @unittest.skipUnless(shutil.which("lsof"), "lsof identifies the listener")
     def test_rejects_a_listener_outside_the_app(self) -> None:
         detached = SAMPLES / "detached_server.py"
@@ -139,6 +231,19 @@ class WithServerTests(unittest.TestCase):
         self.assertEqual(status, 125, log)
         self.assertIn("is not this app", log)
         self.assertFalse((self.root / "ran").exists())
+
+    def test_warns_if_lsof_cannot_confirm_the_listener(self) -> None:
+        start = f"exec {LISTENER}"
+        with patch.object(shutil, "which", return_value=None):
+            status, log = self.run_helper(start, "--", "true")
+        self.assertEqual(status, 0, log)
+        port = re.search(r"app: port (\d+)", log)
+        assert port is not None
+        self.assertRegex(log, rf"warning: lsof is missing .* owns port {port[1]}\.")
+        if shutil.which("lsof"):
+            status, log = self.run_helper(start, "--", "true")
+            self.assertEqual(status, 0, log)
+            self.assertNotIn("warning", log)
 
     def test_reports_an_app_that_stops_or_never_listens(self) -> None:
         for start, messages in (
