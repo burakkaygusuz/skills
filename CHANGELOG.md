@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/burakkaygusuz/skills/compare/v1.4.0...v1.5.0) (2027-01-01)
+
+
+### Features
+
+* **skills:** enforce skill rules with scripts and clarify the text ([#18](https://github.com/burakkaygusuz/skills/issues/18)) ([742a19d](https://github.com/burakkaygusuz/skills/commit/742a19d106f87ad5b5b43db5ef91faf880d0b932))
+
 ## [1.4.0](https://github.com/burakkaygusuz/skills/compare/v1.3.1...v1.4.0) (2026-12-27)
 
 
