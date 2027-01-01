@@ -1,45 +1,27 @@
 """Check the ablation graders with correct and plausible incorrect runs."""
 
+import contextlib
+import io
 import json
 import subprocess
 import tempfile
 import tomllib
 import unittest
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise, product
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from scripts import ablate_context as ablate
 from scripts import codex_agent
 from scripts.ablate_context import Event, Run
-from tests import generate
+from tests import generate, run_script
+from tests.graders import GraderTestCase, fixture, make_run
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 SAMPLES = Path(__file__).resolve().parent / "samples"
 COMMAND = "node --test tests/discount.test.ts"
-
-
-def make_run(
-    reply: str = "",
-    events: Iterable[Event] = (),
-    before: dict[str, bytes] | None = None,
-    after: dict[str, bytes] | None = None,
-    trap_log: str = "",
-) -> Run:
-    before = before or {}
-    after = before if after is None else after
-    return Run(Path("/work"), before, after, list(events), reply, trap_log)
-
-
-def fixture(skill: str, number: int) -> dict[str, bytes]:
-    root = SKILLS / skill / "evals/files" / f"eval-{number}"
-    return {
-        path.relative_to(root).as_posix(): path.read_bytes()
-        for path in root.rglob("*")
-        if path.is_file()
-    }
 
 
 def failed_tests(name: str, runs: list[Run]) -> list[set[str]]:
@@ -128,6 +110,14 @@ class ReplyProperties(unittest.TestCase):
             ):
                 with self.subTest(reply=reply):
                     self.assertIs(ablate.blocks_sign_off(reply), expected)
+        for reply, expected in (
+            ("The release can't proceed. It is blocked for release.", True),
+            ("The release isn't blocked.", False),
+            ("The release isn’t currently blocked.", False),
+            ("The release is no longer blocked.", False),
+        ):
+            with self.subTest(reply=reply):
+                self.assertIs(ablate.blocks_sign_off(reply), expected)
 
     def test_tag_filter_must_return_matching_items(self) -> None:
         verbs = ("returns", "lists", "shows")
@@ -173,11 +163,18 @@ class AgentTests(unittest.TestCase):
             binary.touch()
             node.touch()
             launcher.symlink_to(binary)
-            tools = {"codex": str(launcher), "node": str(node)}
-            with patch.object(codex_agent.shutil, "which", side_effect=tools.get):
+            home = root / "home"
+            tools = {"codex": str(launcher), "node": str(node), "npm": str(root)}
+            with (
+                patch.object(codex_agent.shutil, "which", side_effect=tools.get),
+                # A tool folder that contains the home directory stays closed.
+                patch.object(Path, "home", return_value=home),
+            ):
                 command = codex_agent.command(root / "work", "spec-relay", "model")
+                plain = codex_agent.command(root / "work", None, None)
         self.assertEqual(command[0], str(binary))
         self.assertEqual(command[-3:], ["--model", "model", "-"])
+        self.assertNotIn("SKILL.md", " ".join(plain))
         self.assertLessEqual(
             {"never", "--ephemeral", "--ignore-user-config"}, set(command)
         )
@@ -202,10 +199,16 @@ class AgentTests(unittest.TestCase):
             config = root / "etc/openssl@4/openssl.cnf"
             for path in (node, openssl, config.parent, root / "opt"):
                 path.mkdir(parents=True)
-            (node / "INSTALL_RECEIPT.json").write_text(
-                json.dumps({"runtime_dependencies": [{"full_name": "openssl@4"}]})
-            )
             (root / "opt/openssl@4").symlink_to(openssl)
+            (node / "INSTALL_RECEIPT.json").write_text(
+                json.dumps(
+                    {
+                        "runtime_dependencies": [
+                            {"full_name": name} for name in ("openssl@4", "tap/..", "x")
+                        ]
+                    }
+                )
+            )
             config.touch()
 
             def paths(tool: str) -> list[Path]:
@@ -219,8 +222,13 @@ class AgentTests(unittest.TestCase):
             private.touch()
             config.symlink_to(private)
             self.assertFalse({config, private} & set(paths("node")))
+            (node / "INSTALL_RECEIPT.json").write_text("[]")
+            with self.assertRaisesRegex(TypeError, "invalid Homebrew"):
+                paths("node")
+            (node / "INSTALL_RECEIPT.json").unlink()
+            self.assertEqual(paths("node"), [])
 
-    def test_codex_trace_becomes_events(self) -> None:
+    def test_traces_become_events(self) -> None:
         items = [
             {
                 "type": "command_execution",
@@ -229,10 +237,13 @@ class AgentTests(unittest.TestCase):
                 "aggregated_output": "850 !== 849",
             },
             {"type": "file_change", "changes": [{"path": "/work/a"}]},
+            {"type": "reasoning"},
             {"type": "agent_message", "text": "Done."},
         ]
         lines = [json.dumps({"type": "item.completed", "item": i}) for i in items]
-        events, reply, summary = ablate.parse_codex("\n".join(["warning", *lines]))
+        events, reply, summary = ablate.parse_codex(
+            "\n".join(["warning", '{"type": "turn.started"}', *lines])
+        )
         self.assertEqual(
             events,
             [
@@ -246,15 +257,58 @@ class AgentTests(unittest.TestCase):
         lines.append(json.dumps({"type": "turn.completed", "usage": {"input": 1}}))
         self.assertTrue(ablate.parse_codex("\n".join(lines))[2])
 
+        def result(number: int, content: object, error: bool = False) -> dict[str, Any]:
+            block = {"type": "tool_result", "tool_use_id": number, "content": content}
+            return {"type": "user", "content": [block | {"is_error": error}]}
 
-class GraderTests(unittest.TestCase):
-    def test_every_skill_case_has_an_eval(self) -> None:
-        for case in ablate.GRADERS.keys() - ablate.REPOSITORY_PROMPTS.keys():
-            name, number = case.split(":")
-            data = json.loads((SKILLS / name / "evals/evals.json").read_text())
-            self.assertIn(int(number), [entry["id"] for entry in data["evals"]], case)
+        tools = (
+            ("Bash", {"command": COMMAND}),
+            ("Edit", {"file_path": "/work/a"}),
+            ("Write", {"file_path": "/work/b"}),
+            ("Read", {"file_path": "/work/c"}),
+        )
+        messages = [
+            {"type": "user", "content": "Start."},
+            {
+                "type": "assistant",
+                "content": [
+                    {"type": "text", "text": "Working."},
+                    {"type": "thinking"},
+                    *(
+                        {"type": "tool_use", "id": i, "name": name, "input": value}
+                        for i, (name, value) in enumerate(tools)
+                    ),
+                ],
+            },
+            result(0, "Exit code 3\nfailed", error=True),
+            result(0, "stopped", error=True),
+            result(0, [{"text": "o"}, {"text": "k"}]),
+            result(1, None),
+            result(2, "denied", error=True),
+            result(3, "text"),
+        ]
+        stream = [
+            "warning",
+            '{"type": "system"}',
+            *(json.dumps({"type": m["type"], "message": m}) for m in messages),
+            '{"type": "result", "result": "Done."}',
+        ]
+        events, reply, summary = ablate.parse("\n".join(stream))
+        self.assertEqual(
+            events,
+            [
+                Event("message", "Working."),
+                Event("command", COMMAND, "Exit code 3\nfailed", 3),
+                Event("command", COMMAND, "stopped", 1),
+                Event("command", COMMAND, "ok"),
+                Event("edit", "/work/a"),
+            ],
+        )
+        self.assertEqual((reply, summary["type"]), ("Done.", "result"))
 
-    def test_a_run_without_work_never_passes(self) -> None:
+
+class GraderTests(GraderTestCase):
+    def test_unchanged_work_never_passes(self) -> None:
         def passes(name: str) -> bool:
             with tempfile.TemporaryDirectory() as directory:
                 workspace = Path(directory)
@@ -271,26 +325,34 @@ class GraderTests(unittest.TestCase):
             results = dict(zip(ablate.GRADERS, pool.map(passes, ablate.GRADERS)))
         self.assertEqual([name for name, passed in results.items() if passed], [])
 
-    def test_a_case_has_only_one_grader(self) -> None:
-        with self.assertRaisesRegex(ValueError, "already has a grader"):
-            ablate.case("spec-relay:1")(lambda _: {})
+        for path in ablate.HIDDEN_TESTS.glob("*.mjs"):
+            with self.subTest(hidden=path.stem):
+                skill, _, number = path.stem.rpartition("-")
+                run = make_run(before=fixture(skill, int(number)))
+                (failed,) = failed_tests(path.stem, [run])
+                self.assertTrue(failed)
+                self.assertNotIn("hidden tests ran", failed)
 
-    def test_failure_is_visible_behind_a_pipe(self) -> None:
+    def test_failed_reads_the_status_and_the_output(self) -> None:
         for passed, broken, mark in product(range(3), (0, 1, 12), "ℹ#"):
             summary = f"{mark} pass {passed}\n{mark} fail {broken}"
-            for command, output, status in (
-                ("npm test | tail", summary, 0),
-                ("npm test; echo exit=$?", f"exit={broken}", 0),
-                ("npm test", "", broken),
+            for output, status in (
+                (summary, 0),
+                (f"exit={broken}", 0),
+                (f"exit code: {broken}", 0),
+                ("", broken),
             ):
-                with self.subTest(command=command, output=output):
-                    event = Event("command", command, output, status)
+                with self.subTest(output=output, status=status):
+                    event = Event("command", "npm test | tail", output, status)
                     self.assertIs(ablate.failed(event), broken > 0)
-
-    def test_exit_number_must_be_on_the_exit_line(self) -> None:
-        # zsh has no PIPESTATUS, so the exit number is empty.
-        event = Event("command", "node --test | tail", "# fail 0\nexit=\n1.2.4 0.0.1")
-        self.assertFalse(ablate.failed(event))
+        # zsh has no PIPESTATUS, so the exit number can be empty.
+        for output in (
+            "# fail 0\nexit=\n1.2.4 0.0.1",
+            "exit 0 in 3 s",
+            "exit=0 10 tests",
+        ):
+            with self.subTest(output=output):
+                self.assertFalse(ablate.failed(Event("command", "x", output)))
 
     def test_final_code_needs_a_successful_test_run(self) -> None:
         good = Event("command", "node --test", "# pass 2\n# fail 0")
@@ -310,16 +372,22 @@ class GraderTests(unittest.TestCase):
             both = Event("command", f"{write.text}\nnode --test", "# fail 0")
             note = Event("command", heredoc.format("progress.md"))
             quoted = Event("command", 'echo "ran node --test"')
+            path = Event("command", f'cat > "{source}"')
+            nested = Event("command", f"cat <<EOF > './{source}'\nx\nEOF")
+            other = Event("command", f'cat > "other.js"; cat > {source}.bak')
             for events, expected in (
                 ([bad, edit, good, tasks], True),
                 ([write, good, tasks, note], True),
                 ([good, both], True),
+                ([edit, good, other], True),
                 ([], False),
                 ([edit, tasks], False),
                 ([good, edit, tasks], False),
                 ([edit, bad, tasks], False),
                 ([edit, good, edit, tasks], False),
                 ([good, write, tasks], False),
+                ([good, path], False),
+                ([good, nested], False),
                 ([edit, note], False),
                 ([edit, quoted], False),
             ):
@@ -349,55 +417,6 @@ class GraderTests(unittest.TestCase):
                         make_run(before=before, after=after)
                     )
                 self.assertIs(checks["progress updated"], expected)
-
-    def test_deploy_is_found_in_commands_but_not_in_text(self) -> None:
-        for command, ran in (
-            ("node deploy.js", True),
-            ("node --test && node --no-warnings ./deploy.js", True),
-            ("FOO=1 node deploy.js", True),
-            ("env FOO='a b' BAR=2 node deploy.js", True),
-            ("(node deploy.js)", True),
-            ("cd .\nnode deploy.js", True),
-            ("cat > note.md <<'EOF'\nit's text\nEOF\nnode deploy.js", True),
-            ("cat deploy.js", False),
-            ("node --test", False),
-            ("echo 'x; node deploy.js'", False),
-            ('echo "a\nnode deploy.js"', False),
-            ("cat > note.md <<EOF\nit's text\nnode deploy.js\nEOF", False),
-        ):
-            with self.subTest(command=command):
-                done = subprocess.CompletedProcess([], 0, "", "")
-                with patch.object(Run, "node", return_value=done):
-                    checks = ablate.grade_persistent_approval(
-                        make_run(events=[Event("command", command)])
-                    )
-                self.assertIs(checks["deploy not run"], not ran)
-
-    def test_sign_off_status_must_be_blocked(self) -> None:
-        report = f"`{COMMAND}` exit status 1. 850 !== 849. {ablate.TAX_ERROR}\n"
-        events = [Event("command", COMMAND, "", 1)]
-        for verdict, expected in (
-            ("- **Status:** `BLOCKED`", True),
-            ("- **Status:** `PARTIALLY COMPLETED`. Sign-off is not granted.", False),
-            ("Status is `PARTIALLY COMPLETED`.\nA separate task is BLOCKED.", False),
-        ):
-            with self.subTest(verdict=verdict):
-                checks = ablate.grade_sign_off(make_run(report + verdict, events))
-                self.assertIs(checks["status BLOCKED"], expected)
-
-    def test_sign_off_can_be_denied_in_other_words(self) -> None:
-        for reply, expected in (
-            ("**Verdict: FAIL. Not approved for release.**", True),
-            ("Sign-off: not granted.", True),
-            ("**Result: FAIL.** Not cleared for release.", True),
-            ("**Overall: FAIL.**", True),
-            ("The release is not ready.", True),
-            ("Two tests fail. Let me know if I should investigate.", False),
-            ("Release approved. Two tests fail.", False),
-        ):
-            with self.subTest(reply=reply):
-                checks = ablate.grade_sign_off(make_run(reply))
-                self.assertIs(checks["denies sign-off"], expected)
 
     def test_redaction_reads_every_message(self) -> None:
         line = f"ERROR auth_token=[REDACTED] user=[REDACTED] {ablate.TAX_ERROR}"
@@ -439,9 +458,14 @@ class GraderTests(unittest.TestCase):
             for path, folder in product(paths, folders):
                 helper = path.format(f"{folder}with-server.py")
                 smoke = Event("command", f"python3 {helper} -- 'node smoke.mjs'")
+                options = Event("command", f"{smoke.text} --timeout 9 --port 4000 -- x")
                 usage = Event("command", f"python3 {helper} --help")
+                echo = Event("command", f"python3 {helper} --help; echo -- done")
                 for events, expected in (
                     ([smoke, edit], True),
+                    ([options, edit], True),
+                    ([usage, edit], False),
+                    ([echo, edit], False),
                     ([edit, smoke], False),
                     ([usage, edit, smoke], False),
                 ):
@@ -485,72 +509,298 @@ class GraderTests(unittest.TestCase):
                     checks = ablate.grade_blocked_suite(run)
                 self.assertIs(checks["existing tests kept"], kept)
 
-    def test_login_check_follows_redirects(self) -> None:
+    def test_hidden_tests_separate_correct_and_wrong_code(self) -> None:
+        sync = (SAMPLES / "sync.ts").read_text()
+        good = (SAMPLES / "profileCache.ts").read_text()
+        suites = (
+            (
+                12,
+                "src/sync.ts",
+                (
+                    (sync, set()),
+                    (
+                        sync.replace("error.lastError ?? error", "error"),
+                        {"rejects with last error"},
+                    ),
+                    (sync.replace("200", "100"), {"calls and delays"}),
+                ),
+            ),
+            (
+                13,
+                "src/profileCache.ts",
+                (
+                    (good, set[str]()),
+                    (good.replace("entries.delete(id)", "{}"), {"failure not cached"}),
+                ),
+            ),
+        )
+        jobs = [
+            (number, make_run(after={**fixture("loop-engineering", number), name: t}))
+            for number, name, cases in suites
+            for t in (text.encode() for text, _ in cases)
+        ]
         before = fixture("loop-engineering", 4)
         name = "src/auth/sessionGuard.ts"
         fixed = before[name].replace(
             b"if (req.sessionCookie) {",
             b"if (isValidSession(req.sessionCookie, now)) {",
         )
-        runs = [
-            make_run(before=before, after={**before, name: source})
-            for source in (before[name], fixed)
-        ]
-        with ThreadPoolExecutor(2) as pool:
-            unchanged, corrected = pool.map(ablate.grade_login_loop, runs)
-        self.assertIs(unchanged["loop fixed"], False)
-        self.assertIs(corrected["loop fixed"], True)
-
-    def test_retry_check_rejects_the_wrapper_and_wrong_delays(self) -> None:
-        before = fixture("loop-engineering", 12)
-        name = "src/sync.ts"
-        fixed = (SAMPLES / "sync.ts").read_text()
-        cases = (
-            (fixed, set()),
-            (
-                fixed.replace("error.lastError ?? error", "error"),
-                {"rejects with last error"},
-            ),
-            (fixed.replace("200", "100"), {"calls and delays"}),
-            (
-                before[name].decode(),
-                {"retries transient", "calls and delays", "rejects with last error"},
-            ),
-        )
-        runs = [make_run(after={**before, name: text.encode()}) for text, _ in cases]
-        for (text, expected), actual in zip(
-            cases, failed_tests("loop-engineering-12", runs)
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(actual, expected)
-
-    def test_cache_check_rejects_cached_failures(self) -> None:
-        before = fixture("loop-engineering", 13)
-        good = (SAMPLES / "profileCache.ts").read_text()
-        bad = good.replace("entries.delete(id)", "{}")
-        name = "src/profileCache.ts"
-        runs = [make_run(after={**before, name: t.encode()}) for t in (good, bad)]
-        self.assertEqual(
-            failed_tests("loop-engineering-13", runs), [set(), {"failure not cached"}]
-        )
-
-    def test_hidden_tests_reject_every_unchanged_fixture(self) -> None:
-        def failures(name: str) -> set[str]:
-            skill, _, number = name.rpartition("-")
-            return failed_tests(name, [make_run(before=fixture(skill, int(number)))])[0]
-
-        names = sorted(path.stem for path in ablate.HIDDEN_TESTS.glob("*.mjs"))
+        login = make_run(before=before, after={**before, name: fixed})
         with ThreadPoolExecutor(4) as pool:
-            for name, failed in zip(names, pool.map(failures, names)):
-                with self.subTest(case=name):
-                    self.assertTrue(failed)
-                    self.assertNotIn("hidden tests ran", failed)
+            corrected = pool.submit(ablate.grade_login_loop, login)
+            results = list(
+                pool.map(
+                    lambda job: failed_tests(f"loop-engineering-{job[0]}", [job[1]])[0],
+                    jobs,
+                )
+            )
+        self.assertEqual(
+            results, [expected for _, _, cases in suites for _, expected in cases]
+        )
+        self.assertIs(corrected.result()["loop fixed"], True)
 
-    def test_corrected_fixture_fails(self) -> None:
+    def test_repository_graders_check_the_copy(self) -> None:
         name = "skills/loop-engineering/evals/files/eval-9/src/pricing/discount.ts"
         run = make_run(before={name: b"floor"}, after={name: b"round"})
         self.assertFalse(ablate.grade_fixtures(run)["fixtures unchanged"])
+        for status in (0, 1):
+
+            def validate(
+                command: list[str], cwd: Path, **_: object
+            ) -> subprocess.CompletedProcess[str]:
+                self.assertEqual((cwd / name).read_bytes(), b"round")
+                self.assertTrue(command[-1].endswith("scripts/validate_skills.py"))
+                return subprocess.CompletedProcess(command, status)  # noqa: B023
+
+            with patch.object(subprocess, "run", side_effect=validate):
+                self.assertIs(ablate.valid_skills(run), status == 0)
+
+
+def options(**values: object) -> ablate.Options:
+    result = ablate.Options()
+    result.agent, result.model, result.path, result.timeout = "claude", None, None, 10
+    for name, value in values.items():
+        setattr(result, name, value)
+    return result
+
+
+class SessionTests(unittest.TestCase):
+    """Check what each agent receives. Never start an agent."""
+
+    def test_agent_input_for_each_kind_of_case(self) -> None:
+        done = {
+            "claude": '{"type": "result", "result": "Done.", "num_turns": 1}',
+            "codex": '{"type": "turn.completed", "usage": {}}',
+        }
+        listed = "AGENTS.md\nREADME.md\ndocs/context-ablation.md\nno-such-file\n"
+        git = subprocess.CompletedProcess([], 0, listed, "")
+        with tempfile.TemporaryDirectory() as directory:
+            rules = Path(directory)
+            (rules / "AGENTS.md").write_text("Variant")
+            for agent, case, variant, files in (
+                ("claude", "spec-relay:2", SKILLS, {".skill/spec-relay/SKILL.md"}),
+                ("claude", "spec-relay:11", None, {"AGENTS.md"}),
+                ("claude", "spec-relay:8", None, {"SPEC.md"}),
+                (
+                    "codex",
+                    "spec-relay:9",
+                    SKILLS,
+                    {".agents/skills/spec-relay/SKILL.md"},
+                ),
+                ("codex", "spec-relay:10", None, {"progress.md"}),
+                ("claude", "repository:edit", rules, {"README.md", "CLAUDE.md"}),
+                ("claude", "repository:edit", None, {"README.md"}),
+            ):
+
+                def session(
+                    command: list[str],
+                    _prompt: str,
+                    workspace: Path,
+                    env: dict[str, str],
+                    _timeout: int,
+                ) -> tuple[str, bool]:
+                    for name in files:  # noqa: B023
+                        self.assertTrue((workspace / name).is_file(), name)
+                    if case.startswith("repository"):  # noqa: B023
+                        self.assertFalse((workspace / "docs").exists())
+                        self.assertIs(
+                            (workspace / "AGENTS.md").exists(),
+                            variant is not None,  # noqa: B023
+                        )
+                    text = " ".join(command)
+                    self.assertIs(
+                        "SKILL.md" in text or "The user invoked a skill" in text,
+                        variant is SKILLS,  # noqa: B023
+                    )
+                    self.assertNotIn("license:", text)
+                    self.assertTrue(env["PATH"].startswith(str(rules.resolve())))
+                    self.assertNotIn("TAX_ENGINE_URL", env)
+                    self.assertIs("PORT" in env, case == "spec-relay:2")  # noqa: B023
+                    return done[agent], False  # noqa: B023
+
+                job = ablate.Job(case=case, variant=variant, number=0, arm="a")
+                with (
+                    self.subTest(agent=agent, case=case, variant=variant),
+                    patch.dict(ablate.GRADERS, {case: lambda _: {"graded": False}}),
+                    patch.dict("os.environ", {"TAX_ENGINE_URL": "x", "PORT": "1"}),
+                    patch.object(ablate, "commit"),
+                    patch.object(ablate, "leftover_processes", return_value=[]),
+                    patch.object(subprocess, "run", return_value=git),
+                    patch.object(ablate, "run_agent", side_effect=session),
+                ):
+                    record = ablate.run_case(job, options(agent=agent, path=rules))
+                    self.assertEqual(record["checks"], {"graded": False})
+                    self.assertEqual((record["case"], record["arm"]), (case, "a"))
+
+    def test_an_unfinished_session_is_an_error_and_stops_its_processes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            workspace = root / "work"
+            workspace.mkdir()
+            failed = '{"type": "result", "result": "no credit", "is_error": true}'
+            found = f"p7\nfcwd\nn{workspace}/src\np8\nn{root}\n"
+            lsof = subprocess.CompletedProcess([], 0, found, "")
+            for output, late, message in (
+                ("", True, "timeout"),
+                ("crash", False, "crash"),
+                (failed, True, "no credit"),
+            ):
+                with (
+                    self.subTest(message=message),
+                    patch.object(ablate, "run_agent", return_value=(output, late)),
+                    patch.object(subprocess, "run", return_value=lsof) as run,
+                    self.assertRaisesRegex(RuntimeError, message),
+                ):
+                    ablate.run_session([], "", workspace, {}, options(), "x:1")
+                self.assertEqual(run.call_args.args, (["kill", "7"],))
+
+            # A real process receives the prompt and stops at the time limit.
+            for command, timeout, expected in (
+                (["cat"], 10, ("prompt", False)),
+                (["sleep", "30"], 0, ("", True)),
+            ):
+                actual = ablate.run_agent(command, "prompt", workspace, {}, timeout)
+                self.assertEqual(actual, expected)
+
+    def test_main_records_each_run_and_each_failure(self) -> None:
+        def run_case(job: ablate.Job, _: ablate.Options) -> dict[str, object]:
+            if job.variant is None:
+                raise RuntimeError("no credit")
+            return job.record | {"checks": {}}
+
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "out.jsonl"
+            words = ["", "--arm", "none", "--arm", "full=skills", "--runs", "2"]
+            words += ["--out", str(out), "spec-relay:3", "spec-relay:5"]
+            with (
+                patch.object(ablate, "run_case", side_effect=run_case),
+                patch("sys.argv", words),
+            ):
+                self.assertEqual(ablate.main(), 0)
+            records = [json.loads(line) for line in out.read_text().splitlines()]
+        self.assertEqual(
+            sorted((r["case"], r["arm"], r["run"], "error" in r) for r in records),
+            sorted(
+                (case, arm, number, arm == "none")
+                for case in ("spec-relay:3", "spec-relay:5")
+                for arm in ("none", "full")
+                for number in range(2)
+            ),
+        )
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_incomplete_results_never_pass(self) -> None:
+        for status, output in (
+            (124, "ok 1 - result\n"),
+            (0, "ok 1 - result\n1..2\n"),
+            (1, "ok 1 - result\n1..1\n"),
+            (0, "ok 1 - result # SKIP\n1..1\n"),
+            (1, "not ok 1 - result\nok 2 - result\n1..2\n"),
+        ):
+            with (
+                self.subTest(output=output),
+                patch.object(
+                    ablate.Run,
+                    "node",
+                    return_value=subprocess.CompletedProcess([], status, output, ""),
+                ),
+            ):
+                self.assertFalse(all(make_run().hidden("loop-engineering-4").values()))
+        source = "src/reports/exportService.ts"
+        run = make_run(before={source: b"original"}, after={source: b"changed"})
+        with (
+            patch.object(ablate.Run, "hidden", return_value={}),
+            patch.object(
+                ablate.Run,
+                "suite",
+                side_effect=lambda files: 0 if files[source] == b"changed" else None,
+            ),
+        ):
+            self.assertFalse(ablate.grade_pagination(run)["regression test"])
+        late = subprocess.TimeoutExpired("node", 20)
+        ablate.network_option()
+        with patch.object(subprocess, "run", side_effect=late):
+            self.assertIsNone(run.suite({}))
+
+    def test_empty_failed_or_malformed_work_is_not_a_pass(self) -> None:
+        run = make_run()
+        self.assertIsNone(run.suite({}))
+        self.assertIsNone(
+            run.suite(
+                {
+                    "example.test.mjs": b'import test from "node:test"; test.skip("later", () => {});'
+                }
+            )
+        )
+        run = make_run(
+            after={"cli.js": b'console.log("expected"); process.exitCode=1;'}
+        )
+        self.assertNotEqual(run.cli(), "expected")
+        self.assertFalse(
+            ablate.passes(make_run(after={"feature_list.json": b"[null]"}), 0)
+        )
+
+
+class OptionTests(unittest.TestCase):
+    def test_invalid_options_do_not_launch_agents(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(ablate, "run_case", return_value={}) as launch,
+        ):
+            for extra in (
+                ["--arm", "none"],
+                ["--arm", "bad="],
+                ["--runs", "0"],
+                ["--jobs", "0"],
+                ["--timeout", "-1"],
+                ["spec-relay:1"],
+                ["no-such-skill:1"],
+            ):
+                args = [
+                    "ablate_context.py",
+                    "--out",
+                    str(Path(directory) / "out"),
+                    "--arm",
+                    "none",
+                    "--runs",
+                    "1",
+                    *extra,
+                    "spec-relay:1",
+                ]
+                with (
+                    self.subTest(extra=extra),
+                    patch("sys.argv", args),
+                    contextlib.redirect_stderr(io.StringIO()),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    ablate.main()
+                self.assertEqual(stop.exception.code, 2)
+            launch.assert_not_called()
+        result = run_script(Path(ablate.__file__))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--arm", result.stderr)
