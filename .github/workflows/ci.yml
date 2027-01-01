@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # The lint job checks the title, so run again if someone edits it.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -21,6 +23,17 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
+      # release-please ignores a commit if it cannot read the type.
+      - name: Check the pull request title
+        if: github.event_name == 'pull_request'
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          if ! grep -qE "^($types)(\([^()]+\))?!?: [^ ]" <<< "$PR_TITLE"; then
+            echo "::error::Write the title as 'type(scope): description'. Types: $types"
+            exit 1
+          fi
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

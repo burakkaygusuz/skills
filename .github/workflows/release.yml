@@ -15,13 +15,14 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      release-created: ${{ steps.release.outputs.release_created }}
-      tag-name: ${{ steps.release.outputs.tag_name }}
+      release-created: ${{ steps.release.outputs['skills--release_created'] }}
+      tag-name: ${{ steps.release.outputs['skills--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
-          release-type: simple
+          config-file: .github/release/config.json
+          manifest-file: .github/release/manifest.json
 
   # If this job fails, use "Re-run failed jobs". "Re-run all jobs" skips it, because
   # release-please does not report the same release again.

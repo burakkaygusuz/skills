@@ -62,6 +62,16 @@ python3 scripts/check.py
 
 The command reuses passing results until a file, tool or Git revision changes. Add `--fresh` to repeat every check.
 
+### Name a pull request
+
+Write the title as `type(scope): description`. If you change a skill, the type sets the next version:
+
+- `fix`, `perf` or `revert`: patch
+- `feat`: minor
+- any type with `!`, as in `feat(spec-relay)!: description`: major
+
+Other types, and changes outside `skills/` or in `evals/`, do not start a release.
+
 ### Test agent behavior
 
 A live evaluation gives a real agent a prompt and a sample project, then checks the result. It uses model capacity and may cost money.
