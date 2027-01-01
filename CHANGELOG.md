@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/burakkaygusuz/skills/compare/v1.5.1...v1.5.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **spec-relay:** stop every process after a signal ([#23](https://github.com/burakkaygusuz/skills/issues/23)) ([9f57c4d](https://github.com/burakkaygusuz/skills/commit/9f57c4d04a543985adbd691e4e6e1417fc5732a6))
+
 ## [1.5.1](https://github.com/burakkaygusuz/skills/compare/v1.5.0...v1.5.1) (2027-01-01)
 
 
