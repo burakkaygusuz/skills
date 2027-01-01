@@ -9,7 +9,7 @@ description: >-
 license: MIT
 compatibility: Requires a code repository and a shell. Optional scoring uses Python 3.9+.
 metadata:
-  version: '1.5.1' # x-release-please-version
+  version: '1.5.2' # x-release-please-version
 ---
 
 # Loop Engineering
