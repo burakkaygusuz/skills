@@ -1,6 +1,6 @@
 """Run the repository checks. CI runs the same groups.
 
-python3 scripts/check.py            # lint, test, and skills
+python3 scripts/check.py            # lint, test, skills, and install for layout changes
 python3 scripts/check.py install    # install the plugins in temporary folders
 python3 scripts/check.py --fresh    # repeat checks that passed on the same files
 
@@ -34,6 +34,18 @@ def repository_files(*patterns: str) -> list[str]:
 
 
 Command = list[str]
+COVERAGE = [
+    "uv",
+    "run",
+    "--no-project",
+    "--python",
+    "3.14",
+    "--with",
+    "coverage==7.18.1",
+    "python",
+    "-m",
+    "coverage",
+]
 # Each check is a list of commands that run in order.
 CHECKS: dict[str, dict[str, list[Command]]] = {
     "lint": {
@@ -147,18 +159,26 @@ def unit_tests() -> tuple[bool, str]:
         return False, "\n".join(map(str, loader.errors))
     ids = list(test_ids(suite))
     workers = min(8, os.cpu_count() or 1)
-    # Small parts keep slow tests from waiting for each other in one process.
-    count = 2 * workers
     commands = [
-        [sys.executable, "-m", "unittest", *shard]
-        for start in range(count)
-        if (shard := ids[start::count])
+        [*COVERAGE, "run", "--parallel-mode", "-m", "unittest", *shard]
+        for start in range(workers)
+        if (shard := ids[start::workers])
     ]
-    with ThreadPoolExecutor(workers) as pool:
-        results = list(pool.map(run, commands))
+    with tempfile.TemporaryDirectory() as directory:
+        env = {
+            **os.environ,
+            "COVERAGE_FILE": str(Path(directory) / ".coverage"),
+            "COVERAGE_RCFILE": str(ROOT / "pyproject.toml"),
+        }
+        with ThreadPoolExecutor(workers) as pool:
+            results = list(pool.map(lambda command: run(command, env), commands))
+        # Name every script so an untested new file counts against coverage.
+        scripts = repository_files("scripts/**/*.py", "skills/*/scripts/**/*.py")
+        report = run([*COVERAGE, "report", *scripts], env)
     ran = sum(int(n) for _, out in results for n in re.findall(r"Ran (\d+) test", out))
     if ran != len(ids) or not ids:
         results.append((False, f"Found {len(ids)} tests, but ran {ran}."))
+    results.append(report)
     failures = [output for ok, output in results if not ok]
     return not failures, "\n".join(failures)
 
@@ -185,7 +205,7 @@ def fingerprint() -> tuple[str, Path]:
     tools = {
         c[0] for group in CHECKS.values() for steps in group.values() for c in steps
     }
-    for tool in sorted(tools | {"git", "lsof", "node", "sh", sys.executable}):
+    for tool in sorted(tools | {"uv", "git", "lsof", "node", "sh", sys.executable}):
         found = shutil.which(tool)
         state = os.stat(found) if found else None
         real = os.path.realpath(found) if found else ""
@@ -252,25 +272,71 @@ INSTALL: dict[str, Callable[[], tuple[bool, str]]] = {
 }
 
 
+def installation_changed(root: Path) -> bool:
+    """Include staged, unstaged and untracked changes to the plugin layout."""
+    git = ["git", "-C", str(root)]
+    manifest = ".claude-plugin/marketplace.json"
+    commands = (
+        [*git, "diff", "--name-only", "HEAD", "--", manifest],
+        [*git, "diff", "--name-only", "--diff-filter=ADRT", "HEAD", "--", "skills"],
+        [*git, "ls-files", "--others", "--exclude-standard", "--", "skills", manifest],
+    )
+    with ThreadPoolExecutor() as pool:
+        return any(pool.map(git_output, commands))
+
+
+def cached_passes(store: Path, state: str) -> set[str]:
+    try:
+        saved = json.loads(store.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return set()
+    if not isinstance(saved, dict) or saved.get("state") != state:
+        return set()
+    names = saved.get("passed")
+    if not isinstance(names, list):
+        return set()
+    passed: set[str] = set()
+    for name in names:
+        if not isinstance(name, str):
+            return set()
+        if name not in INSTALL:
+            passed.add(name)
+    return passed
+
+
+def save_passes(store: Path, state: str, passed: set[str]) -> None:
+    with tempfile.TemporaryDirectory(dir=store.parent) as directory:
+        draft = Path(directory) / "checks"
+        draft.write_text(
+            json.dumps({"state": state, "passed": sorted(passed)}), encoding="utf-8"
+        )
+        draft.replace(store)
+
+
 def main(arguments: list[str]) -> int:
     groups = [argument for argument in arguments if argument != "--fresh"]
     if unknown := set(groups) - CHECKS.keys() - {"install"}:
         print(f"Unknown group: {', '.join(sorted(unknown))}\n{__doc__}")
         return 2
     jobs: dict[str, Callable[[], tuple[bool, str]]] = {}
-    for group in groups or CHECKS:
+    if not groups:
+        groups = list(CHECKS)
+        if installation_changed(ROOT):
+            groups.append("install")
+    for group in groups:
         if group == "install":
             jobs |= INSTALL
             continue
         for name, commands in CHECKS[group].items():
             jobs[name] = lambda commands=commands: run_all(commands)
         if group == "test":
-            jobs["unit tests"] = unit_tests
+            jobs["unit tests and 100% script coverage"] = unit_tests
     state, store = fingerprint()
-    passed: set[str] = set()
-    if not GITHUB and "--fresh" not in arguments and store.is_file():
-        saved = json.loads(store.read_text())
-        passed = set(saved["passed"]) if saved["state"] == state else set()
+    passed = set() if GITHUB else cached_passes(store, state)
+    if "--fresh" in arguments and passed.intersection(jobs):
+        # Invalidate before starting so even an interrupted retry cannot reuse a pass.
+        passed.difference_update(jobs)
+        save_passes(store, state, passed)
     known = set(passed)
     failures = 0
     with ThreadPoolExecutor() as pool:
@@ -287,8 +353,11 @@ def main(arguments: list[str]) -> int:
             elif name not in INSTALL:
                 passed.add(name)
     # A file that changed during the checks makes the results unusable.
-    if passed != known and fingerprint()[0] == state:
-        store.write_text(json.dumps({"state": state, "passed": sorted(passed)}))
+    if fingerprint()[0] != state:
+        print("FAIL  Files or tools changed during verification. Run the checks again.")
+        return 1
+    if not GITHUB and passed != known:
+        save_passes(store, state, passed)
     return int(failures > 0)
 
 

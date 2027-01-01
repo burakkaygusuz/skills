@@ -8,6 +8,9 @@ import unittest
 import xml.etree.ElementTree as ET
 from itertools import product
 from pathlib import Path
+from unittest.mock import patch
+
+from tests import run_script
 
 if "skills_ref" not in sys.modules:
     # CI installs the real package only to run the script.
@@ -21,7 +24,6 @@ from scripts.validate_skills import (
     check_markdown_links,
     check_marketplace,
     check_openai_yaml_icons,
-    check_readme,
     check_script_references,
 )
 
@@ -41,18 +43,7 @@ class CheckMarketplaceTests(unittest.TestCase):
         self.assertTrue(all(path == catalog for path, _, _ in errors))
         return [(line, message) for _, line, message in errors]
 
-    def test_unreadable_marketplace(self) -> None:
-        for contents, line, message in (
-            (None, None, "Cannot read the marketplace file"),
-            ('{\n  "plugins": [\n', 3, "invalid JSON"),
-            ('{"plugins": "text"}', None, "Add a 'plugins' list"),
-        ):
-            with self.subTest(contents=contents):
-                ((actual, text),) = self.errors(contents)
-                self.assertEqual(actual, line)
-                self.assertIn(message, text)
-
-    def test_plugin_entries(self) -> None:
+    def test_unreadable_files_and_wrong_entries(self) -> None:
         for plugins, expected in (
             ([ALPHA, BETA], []),
             (["bad", ALPHA, BETA], ["Use an object for each plugin entry."]),
@@ -98,6 +89,15 @@ class CheckMarketplaceTests(unittest.TestCase):
             with self.subTest(plugins=plugins):
                 errors = self.errors(json.dumps({"plugins": plugins}))
                 self.assertEqual(errors, [(None, message) for message in expected])
+        for contents, line, message in (
+            (None, None, "Cannot read the marketplace file"),
+            ('{\n  "plugins": [\n', 3, "invalid JSON"),
+            ('{"plugins": "text"}', None, "Add a 'plugins' list"),
+        ):
+            with self.subTest(contents=contents):
+                ((actual, text),) = self.errors(contents)
+                self.assertEqual(actual, line)
+                self.assertIn(message, text)
 
 
 class CheckIndependenceTests(unittest.TestCase):
@@ -112,7 +112,7 @@ class CheckIndependenceTests(unittest.TestCase):
             self.assertTrue(all(path == target for path, _, _ in errors))
             return errors
 
-    def test_detects_every_spelling(self) -> None:
+    def test_finds_every_spelling_but_not_longer_words(self) -> None:
         for first, separator, last in product(
             ("spec", "Spec", "SPEC"), ("-", "_", " ", "  ", ""), ("relay", "Relay")
         ):
@@ -121,8 +121,6 @@ class CheckIndependenceTests(unittest.TestCase):
                 ((_, line, message),) = self.errors(f"One\nUse {name}.\n".encode())
                 self.assertEqual(line, 2)
                 self.assertIn(f"'{name}'. Each skill is independent.", message)
-
-    def test_allows_own_name_longer_words_and_binary_files(self) -> None:
         for content in (
             b"loop-engineering is fine.",
             b"myspec-relay and spec-relay2 are other words.",
@@ -130,13 +128,8 @@ class CheckIndependenceTests(unittest.TestCase):
         ):
             with self.subTest(content=content):
                 self.assertEqual(self.errors(content), [])
-
-    def test_repository_skills_are_independent(self) -> None:
-        names = sorted(
-            path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")
-        )
-        self.assertTrue(names)
-        self.assertEqual(check_independence(ROOT / "skills", names), [])
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(check_independence(Path(directory), ["alone"]), [])
 
 
 def validate_svg(path: Path) -> list[str]:
@@ -163,15 +156,7 @@ class CheckFrontmatterStandardsTests(unittest.TestCase):
             self.assertTrue(all(path == manifest for path, _, _ in errors))
             return [(line, message) for _, line, message in errors]
 
-    def test_valid_frontmatter(self) -> None:
-        for content in (
-            '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "1.0.0"\n---\n# Alpha\n',
-            "---\nname: alpha\nlicense: 'Apache-2.0'\nmetadata:\n  author: team\n  version: 2.3.4 # release\n...\n# Alpha\n",
-        ):
-            with self.subTest(content=content):
-                self.assertEqual(self.errors(content), [])
-
-    def test_invalid_frontmatter(self) -> None:
+    def test_license_and_version_are_required(self) -> None:
         cases = (
             ("# No frontmatter\n", 1, "Add YAML frontmatter"),
             ("---\nname: alpha\nlicense: MIT\n", 1, "Close the YAML frontmatter"),
@@ -221,15 +206,26 @@ class CheckFrontmatterStandardsTests(unittest.TestCase):
                 ((actual_line, message),) = self.errors(content)
                 self.assertEqual(actual_line, line)
                 self.assertIn(snippet, message)
-
-    def test_repository_manifests_pass(self) -> None:
-        manifests = sorted((ROOT / "skills").glob("*/SKILL.md"))
-        self.assertTrue(manifests)
-        self.assertEqual(check_frontmatter_standards(manifests), [])
+        # An unclosed quote stays in the value.
+        content = "---\nlicense: MIT\nmetadata:\n  version: '1.0.0\n---\n"
+        ((_, message),) = self.errors(content)
+        self.assertIn("got ''1.0.0'", message)
+        missing = Path("no-such-folder/SKILL.md")
+        ((path, _, message),) = check_frontmatter_standards([missing])
+        self.assertEqual(path, missing)
+        self.assertIn("Cannot read SKILL.md", message)
+        for content in (
+            '---\nname: alpha\nlicense: MIT\nmetadata:\n  version: "1.0.0"\n---\n# Alpha\n',
+            # Comments, blank lines, a nested version, and a key after the metadata.
+            "---\n# note\n\nmetadata:\n  version: '1.0.0' # it's new\n  tool:\n    version: x\nlicense: MIT\n---\n",
+            "---\nname: alpha\nlicense: 'Apache-2.0'\nmetadata:\n  author: team\n  version: 2.3.4 # release\n...\n# Alpha\n",
+        ):
+            with self.subTest(content=content):
+                self.assertEqual(self.errors(content), [])
 
 
 class CheckMarkdownLinksTests(unittest.TestCase):
-    def test_valid_and_ignored_links(self) -> None:
+    def test_relative_links_must_reach_a_file_in_the_repository(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             skill = repo / "skills" / "alpha"
@@ -245,6 +241,7 @@ class CheckMarkdownLinksTests(unittest.TestCase):
                         "[HTTP](http://example.com/missing)",
                         "[Mail](mailto:test@example.com)",
                         "[Anchor](#local)",
+                        "[Query](?tab=1)",
                         "Inline `[bad](missing.md)` ignored.",
                         "```markdown",
                         "[fenced](missing.md)",
@@ -259,8 +256,6 @@ class CheckMarkdownLinksTests(unittest.TestCase):
             )
             (skill / "SKILL.md").write_text("# Alpha\n", encoding="utf-8")
             self.assertEqual(check_markdown_links(repo / "skills", repo), [])
-
-    def test_detects_broken_and_escaping_links(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             skill = repo / "skills" / "alpha"
@@ -292,8 +287,6 @@ class CheckMarkdownLinksTests(unittest.TestCase):
                 "Fix the broken relative link 'gone.md'.",
                 found[("skills/alpha/references/detail.md", 1)],
             )
-
-    def test_link_and_code_boundaries(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             skill = Path(directory) / "skills" / "alpha"
             skill.mkdir(parents=True)
@@ -318,31 +311,18 @@ class CheckMarkdownLinksTests(unittest.TestCase):
                     self.assertEqual(len(errors), len(broken))
                     for name, (_, _, message) in zip(broken, errors):
                         self.assertIn(f"'{name}'", message)
-
-    def test_repository_markdown_links_pass(self) -> None:
-        self.assertEqual(check_markdown_links(ROOT / "skills", ROOT), [])
-
-
-class CheckReadmeTests(unittest.TestCase):
-    def test_each_skill_needs_a_row_and_install_commands(self) -> None:
-        complete = (
-            "| [alpha](skills/alpha/README.md) | Text |\n"
-            "/plugin install alpha@market\ncodex plugin add alpha@market\n"
-        )
         with tempfile.TemporaryDirectory() as directory:
-            readme = Path(directory) / "README.md"
-            for text, count in ((complete, 0), ("alpha", 3), (complete[:40], 2)):
-                with self.subTest(text=text):
-                    readme.write_text(text, encoding="utf-8")
-                    errors = check_readme([Path("skills/alpha/SKILL.md")], readme)
-                    self.assertEqual(len(errors), count)
-                    for path, _, message in errors:
-                        self.assertEqual(path, readme)
-                        self.assertIn("Add the skill 'alpha' to", message)
-
-    def test_repository_readme_passes(self) -> None:
-        manifests = sorted((ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(check_readme(manifests, ROOT / "README.md"), [])
+            root = Path(directory)
+            for name in ("assets/report.md", "references/nested/guide.md"):
+                file = root / "alpha" / name
+                file.parent.mkdir(parents=True)
+                file.write_text("[missing](gone.md)")
+            self.assertEqual(len(check_markdown_links(root)), 2)
+            unreadable = root / "alpha/SKILL.md"
+            unreadable.mkdir()
+            ((path, line, message),) = check_markdown_links(root)[:1]
+            self.assertEqual((path, line), (unreadable, None))
+            self.assertIn("Cannot read Markdown file", message)
 
 
 class CheckScriptReferencesTests(unittest.TestCase):
@@ -372,13 +352,39 @@ class CheckScriptReferencesTests(unittest.TestCase):
                     for path, number, message in errors:
                         self.assertEqual((path, number), (skill / "SKILL.md", 2))
                         self.assertIn(expected or "", message)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = root / "alpha"
+            (skill / "scripts").mkdir(parents=True)
+            (skill / "scripts/run.py").write_text("""import argparse
+p = argparse.ArgumentParser(description="--obsolete")
+p.add_argument('-v', '--valid')
+""")
+            (skill / "SKILL.md").write_text("scripts/run.py --valid --help --obsolete")
+            errors = check_script_references(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("--obsolete", errors[0][2])
+            # Other scripts declare options in quotes. A broken script is reported.
+            (skill / "scripts/run.sh").write_text('case "$1" in "--fast") ;; esac')
+            (skill / "scripts/bad.py").write_text("def")
+            (skill / "scripts/plain.py").write_text(
+                "import argparse\nargparse.ArgumentParser(add_help=False)"
+            )
+            for text, expected in (
+                ("scripts/run.sh --fast", None),
+                ("scripts/run.sh --slow", "Fix '--slow'."),
+                ("scripts/bad.py", "invalid syntax"),
+                ("scripts/plain.py --help", "Fix '--help'."),
+            ):
+                with self.subTest(text=text):
+                    (skill / "SKILL.md").write_text(text)
+                    messages = [m for _, _, m in check_script_references(root)]
+                    self.assertEqual(len(messages), expected is not None)
+                    self.assertIn(expected or "", "".join(messages))
 
-    def test_repository_references_pass(self) -> None:
-        self.assertEqual(check_script_references(ROOT / "skills"), [])
 
-
-class CheckOpenaiYamlIconsTests(unittest.TestCase):
-    def test_allows_missing_or_valid_icons(self) -> None:
+class ImageTests(unittest.TestCase):
+    def test_icons_and_svgs_are_usable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             skills_dir = Path(directory)
             skill = skills_dir / "alpha"
@@ -404,8 +410,6 @@ class CheckOpenaiYamlIconsTests(unittest.TestCase):
                 "interface:\n  display_name: Beta\n", encoding="utf-8"
             )
             self.assertEqual(check_openai_yaml_icons(skills_dir), [])
-
-    def test_detects_empty_missing_and_escaping_icons(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             skills_dir = Path(directory)
             yaml_path = skills_dir / "alpha" / "agents" / "openai.yaml"
@@ -428,13 +432,10 @@ class CheckOpenaiYamlIconsTests(unittest.TestCase):
             self.assertIn("or remove the empty field", by_line[2])
             self.assertIn("The referenced icon file does not exist.", by_line[3])
             self.assertIn("must stay inside the skill directory.", by_line[4])
-
-    def test_repository_openai_yaml_icons_pass(self) -> None:
-        self.assertEqual(check_openai_yaml_icons(ROOT / "skills"), [])
-
-
-class SvgIntegrityTests(unittest.TestCase):
-    def test_rejects_invalid_svgs(self) -> None:
+            yaml_path.unlink()
+            yaml_path.mkdir()
+            ((_, _, message),) = check_openai_yaml_icons(skills_dir)
+            self.assertIn("Cannot read openai.yaml", message)
         cases = (
             ("<svg><unclosed>", "Invalid XML"),
             ('<div viewBox="0 0 10 10" role="img"/>', "Root element must be <svg>."),
@@ -458,13 +459,42 @@ class SvgIntegrityTests(unittest.TestCase):
                 with self.subTest(content=content):
                     errors = validate_svg(path)
                     self.assertTrue(any(snippet in err for err in errors), errors)
-
-    def test_repository_svgs_are_valid(self) -> None:
         svgs = sorted((ROOT / "docs" / "images").glob("*.svg"))
         self.assertTrue(svgs)
         for svg in svgs:
             with self.subTest(svg=svg.name):
                 self.assertEqual(validate_svg(svg), [])
+
+
+class MainTests(unittest.TestCase):
+    def test_the_repository_passes_and_a_bad_copy_fails(self) -> None:
+        script = ROOT / "scripts/validate_skills.py"
+        result = run_script(script, cwd=ROOT)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "skills/alpha").mkdir(parents=True)
+            (root / "skills/alpha/SKILL.md").write_text("[x](50%.md)\n")
+            row = "| [alpha](skills/alpha/README.md) | Text |\n"
+            install = "/plugin install alpha@market\ncodex plugin add alpha@market\n"
+            for readme, count in ((row + install, 0), ("alpha", 3), (row, 2)):
+                (root / "README.md").write_text(readme)
+                with self.subTest(readme=readme):
+                    with patch.dict("os.environ", GITHUB_ACTIONS="false"):
+                        result = run_script(script, cwd=root)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(
+                        result.stdout.count("README.md: Add the skill 'alpha' to"),
+                        count,
+                    )
+                    self.assertIn("skills/alpha/SKILL.md:1: Fix", result.stdout)
+            result = run_script(script, "--github", cwd=root)
+            self.assertIn("::error file=README.md::Add the skill", result.stdout)
+            self.assertIn(
+                "::error file=skills/alpha/SKILL.md,line=1::Fix the broken relative"
+                " link '50%25.md'.",
+                result.stdout,
+            )
 
 
 if __name__ == "__main__":
