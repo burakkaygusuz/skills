@@ -3,12 +3,16 @@ target-version = "py314"
 extend-exclude = ["**/evals/files/**"]
 
 [tool.ruff.per-file-target-version]
+# The lint job starts the check runner with the Ubuntu 24.04 system Python.
+"scripts/check.py" = "py312"
 # Users run these scripts with their own Python.
-"skills/*/scripts/*.py" = "py39"
+"skills/*/scripts/**/*.py" = "py39"
 
 [tool.ruff.lint]
 select = [
-  "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "DTZ", "E", "F", "FURB", "I", "ISC", "PGH", "PIE", "PLE", "PLW", "RET", "RUF", "SIM", "T10", "TID", "UP", "W",
+  "A", "ANN", "ARG", "ASYNC", "EXE", "FA", "LOG", "RSE", "YTT",
+  "S102", "S108", "S110", "S112", "S113", "S301", "S307", "S506", "S602", "S605",
+  "B", "BLE", "C4", "C90", "DTZ", "E", "F", "FURB", "I", "ISC", "PGH", "PIE", "PLE", "PLW", "RET", "RUF", "SIM", "T10", "TID", "UP", "W",
 ]
 ignore = ["E501", "B905"]
 allowed-confusables = ["ℹ", "’", "–"]
@@ -27,3 +31,11 @@ python-version = "3.14"
 all = "error"
 missing-override-decorator = "ignore"
 truthiness-test-of-none-union = "ignore"
+
+[tool.coverage.run]
+branch = true
+include = ["scripts/**/*.py", "skills/*/scripts/**/*.py"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

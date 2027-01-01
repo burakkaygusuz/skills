@@ -2,8 +2,8 @@
 
 import contextlib
 import copy
-import importlib.util
 import io
+import itertools
 import json
 import os
 import random
@@ -14,16 +14,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests import generate
+from tests import generate, load_script, run_script
 
 PATH = (
     Path(__file__).resolve().parents[1]
     / "skills/spec-relay/scripts/check-feature-list.py"
 )
-spec = importlib.util.spec_from_file_location("check_feature_list", PATH)
-assert spec is not None and spec.loader is not None
-checker = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(checker)
+checker = load_script(PATH)
 
 # JSON values that a careless comparison can treat as equal.
 CONFUSABLE = (
@@ -61,7 +58,7 @@ def load(text: str) -> object:
 
 
 class ComparisonProperties(unittest.TestCase):
-    def test_flag_edits_and_equivalent_json_are_no_change(self) -> None:
+    def test_only_flag_edits_and_equivalent_json_are_no_change(self) -> None:
         for seed, rng in generate.cases(200):
             with self.subTest(seed=seed):
                 old = generate.entries(rng)
@@ -74,8 +71,17 @@ class ComparisonProperties(unittest.TestCase):
                 )
                 errors = checker.change_errors(load(json.dumps(old)), load(same))
                 self.assertEqual(errors, [])
+        for seed, rng in generate.cases(50):
+            for pair in CONFUSABLE:
+                with self.subTest(seed=seed, pair=pair):
+                    state = rng.getstate()
+                    old = load(nest(rng, pair[0]))
+                    rng.setstate(state)
+                    new = load(nest(rng, pair[1]))
+                    self.assertTrue(checker.change_errors(old, new))
+                    self.assertTrue(checker.change_errors(new, old))
 
-    def test_added_and_removed_entries_keep_their_real_position(self) -> None:
+    def test_each_changed_entry_is_named(self) -> None:
         for seed, rng in generate.cases(200):
             with self.subTest(seed=seed):
                 full = generate.entries(rng, low=2)
@@ -89,8 +95,6 @@ class ComparisonProperties(unittest.TestCase):
                             for i in sorted(picked)
                         ],
                     )
-
-    def test_edits_and_reorders_name_each_changed_entry(self) -> None:
         for seed, rng in generate.cases(200):
             with self.subTest(seed=seed):
                 old = generate.entries(rng, low=2)
@@ -112,21 +116,18 @@ class ComparisonProperties(unittest.TestCase):
                         for i in (first, second)
                     ],
                 )
+        short = [entry(description="A")]
+        long = [entry(description="B"), entry(description="C")]
+        self.assertCountEqual(
+            checker.change_errors(short, long),
+            ["edited entry 0: B", "added entry 1: C"],
+        )
+        self.assertCountEqual(
+            checker.change_errors(long, short),
+            ["edited entry 0: A", "removed entry 1: C"],
+        )
 
-    def test_distinct_json_values_never_compare_equal(self) -> None:
-        for seed, rng in generate.cases(50):
-            for pair in CONFUSABLE:
-                with self.subTest(seed=seed, pair=pair):
-                    state = rng.getstate()
-                    old = load(nest(rng, pair[0]))
-                    rng.setstate(state)
-                    new = load(nest(rng, pair[1]))
-                    self.assertTrue(checker.change_errors(old, new))
-                    self.assertTrue(checker.change_errors(new, old))
-
-
-class InputProperties(unittest.TestCase):
-    def test_ambiguous_json_is_rejected_at_every_depth(self) -> None:
+    def test_ambiguous_json_and_invalid_fields_are_reported(self) -> None:
         faults = (
             ('{"a": 1, "a": 1}', "duplicate key 'a'"),
             (r'{"step": 1, "\u0073tep": 2}', "duplicate key 'step'"),
@@ -144,8 +145,6 @@ class InputProperties(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, message),
                 ):
                     load(nest(rng, fault))
-
-    def test_each_invalid_field_is_reported(self) -> None:
         for seed, rng in generate.cases(200):
             with self.subTest(seed=seed):
                 items = generate.entries(rng)
@@ -205,6 +204,48 @@ class CommandTests(unittest.TestCase):
         self.assertIn(message, used.getvalue())
         self.assertEqual(unused.getvalue(), "")
         return out.getvalue().strip()
+
+    def test_revision_keeps_earned_flags_and_resets_changed_entries(self) -> None:
+        previous = self.root / "previous.json"
+        a, b, c = (
+            entry(passes=True),
+            entry(description="B"),
+            entry(description="C", passes=True),
+        )
+        self.write(a, b, c)
+        previous.write_bytes(self.current.read_bytes())
+        edited = c | {"steps": ["Changed"]}
+        for order in itertools.permutations([a, b, edited, entry(description="D")]):
+            for flags in itertools.product((True, False), repeat=4):
+                self.write(
+                    *(item | {"passes": flag} for item, flag in zip(order, flags))
+                )
+                self.check(0, "", "--validate")
+                expected = tuple(item is a for item in order)
+                self.check(
+                    int(flags != expected),
+                    "",
+                    "--validate",
+                    "--previous-file",
+                    str(previous),
+                )
+        first = entry(passes=True)
+        second = entry(description="Second")
+        self.write(first, second)
+        previous.write_bytes(self.current.read_bytes())
+        args = ("--validate", "--previous-file", str(previous))
+        self.write(second, first, entry(description="Added"))
+        self.check(0, "", *args)
+        self.write(second, entry())
+        self.check(1, "keep the previous", *args, "--save")
+        self.write(second, first, first)
+        self.check(1, "must start as false", *args, "--save")
+        self.write(entry(passes=True, steps=["Edited"]))
+        self.check(1, "must start as false", *args)
+        self.check(
+            2, "separate file", "--validate", "--previous-file", str(self.current)
+        )
+        self.check(2, "needs --validate", "--previous-file", str(previous))
 
     def git(self, *args: str, input: str | None = None) -> str:
         return subprocess.run(
@@ -283,6 +324,16 @@ class CommandTests(unittest.TestCase):
         self.check(2, "error: feature_list.json:", "--validate")
         self.current.write_bytes(b"\xff")
         self.check(2, "invalid start byte", "--validate")
+        example = PATH.parents[1] / "assets/feature-list.example.json"
+        result = run_script(PATH, "--init", "--list", str(example))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+        with patch.object(checker, "change_errors", side_effect=RecursionError):
+            self.write(entry())
+            snapshot.write_bytes(self.current.read_bytes())
+            self.check(2, "nested too deeply to compare", "--base-file", str(snapshot))
+        with patch.object(json, "loads", side_effect=RecursionError):
+            self.check(2, "is nested too deeply", "--validate")
 
     def test_pinned_git_revision_remains_distinct_from_head(self) -> None:
         self.git("init", "--quiet", "--template=")
@@ -304,6 +355,12 @@ class CommandTests(unittest.TestCase):
     def test_saved_baseline_needs_no_commit_and_survives_garbage_collection(
         self,
     ) -> None:
+        with patch.dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent)):
+            message = "the list is valid, but Git cannot"
+            self.check(2, message, "--init", "--save")
+        with patch.dict(os.environ, PATH=str(self.root / "empty")):
+            self.check(2, "Git is not available")
+
         self.git("init", "--quiet", "--template=")
         # A repository hook must not run when the checker saves the list.
         marker = self.plant(self.root / ".git/hooks/reference-transaction")
@@ -326,13 +383,6 @@ class CommandTests(unittest.TestCase):
             self.git("for-each-ref", "--format=%(objectname)").split(),
             sorted((first, second)),
         )
-
-    def test_git_problems_are_input_errors(self) -> None:
-        with patch.dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent)):
-            message = "the list is valid, but Git cannot"
-            self.check(2, message, "--init", "--save")
-        with patch.dict(os.environ, PATH=str(self.root / "empty")):
-            self.check(2, "Git is not available")
 
     @unittest.skipIf(os.name == "nt", "The planted program is a shell script")
     def test_git_program_from_the_project_is_not_run(self) -> None:

@@ -14,6 +14,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import shutil
 import signal
@@ -120,6 +121,10 @@ def main() -> int:
     p.add_argument("command", nargs="*", help="command to run against the app")
     args = p.parse_args()
 
+    if args.port is not None and not 0 <= args.port <= 65535:
+        p.error("--port must be between 0 and 65535")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        p.error("--timeout must be a finite positive number of seconds")
     if args.port and in_use(args.port):
         print(f"error: port {args.port} is in use by another process", file=sys.stderr)
         return START_FAILED

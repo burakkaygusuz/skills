@@ -1,38 +1,19 @@
-# Score and harness evaluation
+# Score work and test agent behavior
 
-## Optional score
+## Give a score only when requested
 
-Report a score from 0 to 100 only when the user asks. If an independent reviewer gives a score, report it. If the user gives a target, state whether the score meets it.
+If an independent reviewer scored the work, report that score. If the user set a target, say whether the score meets it. Keep the score separate from delivery status.
 
-| Dimension | Weight |
-|---|---:|
-| Correctness | 25 |
-| Reliability and tests | 20 |
-| Security | 15 |
-| Maintainability | 15 |
-| Architecture | 10 |
-| Performance | 10 |
-| Documentation and usability | 5 |
+1. From the skill folder, run `python3 scripts/score.py -h` to see the seven categories, their order and their weights.
+2. Rate each category from 0 to 10 using evidence. Use 0 for complete failure, 5 for major defects, 8 for minor gaps and 10 when every defined check passes. Explain intermediate ratings.
+3. Run `python3 scripts/score.py` with the seven ratings in that order, for example `python3 scripts/score.py 8 7 9 8 7 NA 9`. Use `NA` if a category does not apply and `'?'` if you could not verify it. Explain each `NA` and `'?'`.
+4. Report the script's result: a score out of 100, or `INCOMPLETE` if it cannot calculate one.
 
-Rate each applicable dimension from 0 to 10 with evidence.
+## Test changes to agent behavior
 
-- 0 means the evidence confirms complete failure.
-- 5 means the evidence identifies major defects.
-- 8 means the work meets most expectations with minor gaps.
-- 10 means the evidence confirms all defined checks pass.
+Use several unrelated tasks to test changes to instructions, skills, prompts, MCP settings or the tools that run agents.
 
-Explain intermediate ratings. Mark missing evidence `NOT VERIFIED`. Mark irrelevant dimensions `NOT APPLICABLE`. Explain each exclusion.
-
-If all applicable dimensions have evidence, calculate `score = 100 * sum(weight * rating / 10) / sum(applicable weights)`. If any applicable dimension lacks evidence, report `INCOMPLETE`. Include verified weight coverage if useful.
-
-Use the status rules in SKILL.md for delivery. Keep the score independent of delivery status.
-
-## Harness and trace evaluation
-
-Check changes to agent instructions, skills, prompts, MCP configurations, and harness code across multiple tasks.
-
-- Run end-to-end benchmark tasks in containers when external suites are available. Examples include `Terminal-Bench` and `DeepSWE`. Measure successful outcomes across unrelated tasks.
-- Check tool-call traces with deterministic rules, for example in `pytest`. Examples include a scope question for ambiguous work or a test run before delivery.
-- Cover tool use, execution sequences, multi-turn memory, and agent handoffs.
-- If benchmark suites are unavailable, run local evals and trace checks. Report absent suites as `NOT RUN`.
-- Limit regression claims to the checks that ran.
+- If available, run end-to-end benchmarks such as Terminal-Bench or DeepSWE in containers. Record which tasks succeed.
+- Check the agent's action log with repeatable tests. For example, did it clarify an ambiguous request before editing? Did it test the result before delivery?
+- Check tool choice, action order, what the agent remembers between turns and how it hands off work.
+- If external benchmarks are unavailable, mark them `NOT RUN`. Run local evaluations and check the action logs. Limit conclusions to what you tested.

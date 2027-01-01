@@ -1,23 +1,18 @@
 # Progress notes
 
-## Specification
-- Location: SPEC.md
-- Approved changes: none
+## Requirements
 
-## Baseline
-- ID: <ID from `--save`, or a commit SHA>
-- Saved list path (only without Git): <path outside the project>
+- Specification — `<path>`
+- Approved changes — <change and previous baseline, or none>
+- Current baseline — <Git ID, absolute path to the approved copy, or "no durable baseline">
 
-## Startup
-- Startup unverified: yes (entry point does not exist yet)
+## Verification
 
-## Regressions
-- <feature description>: failed the smoke test, `passes` set to `false`
+- Startup — <what you tested, or why startup remains unverified>
+- Feature — <behavior, redacted command, exit status and observed result>
+- Regressions — <what failed and whether the fix passed, or none>
+- Blockers — <feature, failed step and missing prerequisite, or none>
 
-## Blockers
-- <feature description>: <prerequisite that is missing>
-- <feature description>: step <n> is wrong or cannot run, <reason>
+## Next session
 
-## Checkpoint
-- Changed: <what changed>
-- Check next: <what the next session verifies>
+<What changed? What should the next session check first?>

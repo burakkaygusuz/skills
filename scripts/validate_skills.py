@@ -7,6 +7,7 @@ Run with:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -243,15 +244,19 @@ def check_frontmatter_standards(manifests: list[Path]) -> list[Error]:
     return errors
 
 
+def agent_markdown(skills_dir: Path) -> list[Path]:
+    return [
+        *skills_dir.glob("*/SKILL.md"),
+        *skills_dir.glob("*/references/**/*.md"),
+        *skills_dir.glob("*/assets/**/*.md"),
+    ]
+
+
 def check_markdown_links(
     skills_dir: Path, repo_root: Path | None = None
 ) -> list[Error]:
     root = (repo_root or skills_dir.resolve().parent).resolve()
-    files = sorted(
-        list(skills_dir.glob("*/SKILL.md"))
-        + list(skills_dir.glob("*/README.md"))
-        + list(skills_dir.glob("*/references/*.md"))
-    )
+    files = sorted([*agent_markdown(skills_dir), *skills_dir.glob("*/README.md")])
     errors: list[Error] = []
     for md_file in files:
         try:
@@ -338,22 +343,57 @@ _SCRIPT_RE = re.compile(
 _NEXT_COMMAND_RE = re.compile(r"\s(?:--|#|\|\|?|&&)\s|;|\bscripts/")
 
 
+def script_options(script: Path) -> set[str]:
+    """Inspect declarations without importing or executing a skill."""
+    source = script.read_text(encoding="utf-8")
+    if script.suffix != ".py":
+        return set(re.findall(r'"(--[a-z][\w-]*)"', source))
+    options: set[str] = set()
+    for node in ast.walk(ast.parse(source, filename=str(script))):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr == "ArgumentParser" and not any(
+            kw.arg == "add_help"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value is False
+            for kw in node.keywords
+        ):
+            options.add("--help")
+        if node.func.attr == "add_argument":
+            options.update(
+                arg.value
+                for arg in node.args
+                if isinstance(arg, ast.Constant)
+                and isinstance(arg.value, str)
+                and arg.value.startswith("--")
+            )
+    return options
+
+
 def check_script_references(skills_dir: Path) -> list[Error]:
     """Check that each script and option in the agent text exists."""
     errors: list[Error] = []
-    files = [*skills_dir.glob("*/SKILL.md"), *skills_dir.glob("*/references/*.md")]
+    files = agent_markdown(skills_dir)
+    options: dict[Path, set[str]] = {}
     for file in sorted(files):
         skill = skills_dir / file.relative_to(skills_dir).parts[0]
         lines = file.read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
             for name, rest in _SCRIPT_RE.findall(line):
                 script = skill / "scripts" / name
-                if not script.is_file():
+                if not script.is_file() or not script.resolve().is_relative_to(
+                    (skill / "scripts").resolve()
+                ):
                     message = f"Fix 'scripts/{name}'. The skill has no such script."
                     errors.append((file, number, message))
                     continue
                 own = _NEXT_COMMAND_RE.split(rest)[0]
-                source = script.read_text(encoding="utf-8")
+                if script not in options:
+                    try:
+                        options[script] = script_options(script)
+                    except SyntaxError as exc:
+                        errors.append((script, exc.lineno, exc.msg))
+                        continue
                 errors += [
                     (
                         file,
@@ -361,7 +401,7 @@ def check_script_references(skills_dir: Path) -> list[Error]:
                         f"Fix '{option}'. scripts/{name} has no such option.",
                     )
                     for option in re.findall(r"(?<![\w-])--[a-z][\w-]*", own)
-                    if f'"{option}"' not in source
+                    if option not in options[script]
                 ]
     return errors
 

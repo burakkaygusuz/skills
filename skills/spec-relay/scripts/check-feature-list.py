@@ -1,6 +1,6 @@
 """Check that a feature list changed only in its passes fields.
 
-Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | (--init | --validate) [--save]]
+Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | (--init | --validate [--previous-file PATH]) [--save]]
 Exit 0: ok. Exit 1: rule violation. A schema-invalid list under test is a rule violation.
 Exit 2: usage or input error. An unreadable or schema-invalid baseline is an input error.
 Default: --base HEAD.
@@ -120,6 +120,27 @@ def comparable(value: object) -> object:
 
 def fixed(entry: Entry) -> object:
     return comparable({k: v for k, v in entry.items() if k != "passes"})
+
+
+def revision_errors(old: list[Entry], new: list[Entry]) -> list[str]:
+    """Match unchanged requirements once each, even after moves or duplication."""
+    remaining = [(fixed(e), e["passes"]) for e in old]
+    unmatched = []
+    for index, entry in enumerate(new):
+        key = fixed(entry), entry["passes"]
+        if key in remaining:
+            remaining.remove(key)
+        else:
+            unmatched.append((index, key))
+    errors = []
+    for index, (requirement, passed) in unmatched:
+        if (requirement, not passed) in remaining:
+            errors.append(f"entry {index}: keep the previous passes flag")
+        elif passed:
+            errors.append(
+                f"entry {index}: new or edited requirements must start as false"
+            )
+    return errors
 
 
 def change_errors(old: list[Entry], new: list[Entry]) -> list[str]:
@@ -262,7 +283,16 @@ def main() -> int:
     p.add_argument(
         "--save", action="store_true", help="save the valid list as the baseline"
     )
+    p.add_argument(
+        "--previous-file",
+        type=Path,
+        help="check revised flags against the pre-edit list with --validate",
+    )
     args = p.parse_args()
+    if args.previous_file is not None:
+        if not args.validate:
+            p.error("--previous-file needs --validate")
+        args.base_file = args.previous_file
     if args.save and not (args.init or args.validate):
         p.error("--save needs --init or --validate")
 
@@ -278,13 +308,14 @@ def main() -> int:
                 for i, e in enumerate(new)
                 if e["passes"]
             )
-        elif not errors and not args.validate:
+        elif not errors and (not args.validate or args.previous_file is not None):
             source = "baseline"
             old = baseline(args)
             invalid = schema_errors(old)
             if invalid:
                 die(f"baseline: {invalid[0]}")
-            errors = change_errors(cast("list[Entry]", old), new)
+            compare = revision_errors if args.validate else change_errors
+            errors = compare(cast("list[Entry]", old), new)
         if args.save and not errors:
             print(save(args.list, text))
     except (OSError, ValueError) as e:

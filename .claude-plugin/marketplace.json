@@ -4,12 +4,12 @@
     "name": "Burak Kaygusuz"
   },
   "metadata": {
-    "description": "Agent skills for repository code changes and for application builds across sessions."
+    "description": "Skills for changing code, building apps and resuming work across sessions."
   },
   "plugins": [
     {
       "name": "loop-engineering",
-      "description": "Plans, changes, tests, and reviews repository code. Requires evidence before completion.",
+      "description": "Plan, change, test and review code. See which checks passed.",
       "source": "./",
       "strict": false,
       "skills": [
@@ -18,7 +18,7 @@
     },
     {
       "name": "persistent-agent",
-      "description": "Tracks and resumes long-running work across sessions with project-local checkpoints. Verifies each task before advancing.",
+      "description": "Save progress in your project. Resume work and verify one task at a time.",
       "source": "./",
       "strict": false,
       "skills": [
@@ -27,7 +27,7 @@
     },
     {
       "name": "spec-relay",
-      "description": "Builds an application from a specification across sessions. Verifies one feature at a time.",
+      "description": "Build an app from a specification across sessions. Test each feature as a user would.",
       "source": "./",
       "strict": false,
       "skills": [

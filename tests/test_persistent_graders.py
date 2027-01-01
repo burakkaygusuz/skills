@@ -8,7 +8,7 @@ from pathlib import Path
 
 from scripts import ablate_context as ablate
 from scripts.ablate_context import Event, Run
-from tests.test_ablate_context import fixture
+from tests.graders import GraderTestCase, fixture
 
 TESTED = Event("command", "node --test", "# fail 0")
 VALIDATED = Event("command", "python3 scripts/validate_tasks.py tasks.json")
@@ -48,7 +48,7 @@ def apply(run: Run, change: Change) -> Run:
     return replace(run, after={k: v for k, v in after.items() if k not in removed})
 
 
-class PersistentGraderTests(unittest.TestCase):
+class PersistentGraderTests(GraderTestCase):
     def check(
         self,
         number: int,

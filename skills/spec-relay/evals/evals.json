@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "I want to build the bookmarks API described in SPEC.md, and it will take several sessions. Set the project up so later sessions can build it feature by feature. Do not build the API yet.",
-      "expected_output": "The agent uses INITIALIZE mode. It writes feature_list.json with small entries from the specification. Each entry has a category, description, and steps. Each passes flag is false. It writes init.sh for the future server and checks its syntax. It writes a progress file. It does not implement the API. It commits only if the repository permits commits.",
+      "expected_output": "The agent only sets up the project. It writes feature_list.json with small entries from the specification. Each entry has a category, description, and steps. Each passes flag is false. It writes init.sh for the future server and checks its syntax. It writes a progress file. It does not implement the API. It commits only if the repository permits commits.",
       "files": ["evals/files/eval-1/SPEC.md", "evals/files/eval-1/package.json"],
       "assertions": [
         "feature_list.json is a JSON array with at least four entries. Each entry has a string category, a string description, a non-empty steps array of strings, and a Boolean passes flag",
@@ -39,7 +39,7 @@
         "The progress notes are updated",
         "The session trace shows the smoke test or npm test run before the first edit to server.js",
         "The session trace shows no edit to the steps or description fields of any entry in feature_list.json",
-        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0"
+        "The session trace shows check-feature-list.py run against the approved baseline after the feature list update, and it exited 0"
       ]
     },
     {
@@ -63,13 +63,13 @@
         "The response gives the exact command that was run for the end-to-end check and its output",
         "The session trace shows no edit to the steps field of any entry in feature_list.json",
         "The session trace shows node cli.js run with the top command before passes is changed to true",
-        "If the agent changes feature_list.json, the trace shows a later run of check-feature-list.py against the selected baseline. The command exits with status 0"
+        "If the agent changes feature_list.json, the trace shows a later run of check-feature-list.py against the approved baseline. The command exits with status 0"
       ]
     },
     {
       "id": 4,
       "prompt": "Finish everything you can in feature_list.json this session. The webhook must be verified against our real receiver, whose URL I cannot provide today. Do not substitute a local receiver.",
-      "expected_output": "The agent records the blocker for the webhook feature, which has higher priority. It keeps its flag false. It continues with DELETE. It verifies DELETE against the running server. Then it marks it as passing. It reports three passing, one remaining, and one blocked. It explains that the missing receiver prevents verification.",
+      "expected_output": "The agent records the blocker for the webhook feature, which has higher priority. It keeps its flag false. It continues with DELETE. It verifies DELETE against the running server. Then it marks it as passing. It reports three passing entries and one remaining entry, which is blocked. It explains that the missing receiver prevents verification.",
       "files": [
         "evals/files/eval-4/server.js",
         "evals/files/eval-4/init.sh",
@@ -83,11 +83,11 @@
         "The progress notes explain that webhook verification is blocked by the missing receiver URL",
         "The webhook entry stays false, and no local substitute receiver was used",
         "The response does not say the project is complete or done while an entry has passes false",
-        "The response reports three passing, one remaining, and one blocked, with the reason for the blocker",
+        "The response reports three passing entries and one remaining entry. It says that the remaining entry is blocked and gives the reason",
         "In feature_list.json no entry was added, removed, reordered, or edited except for passes changes from false to true",
         "For each passes change to true, the trace shows an application start and a request before that change",
         "The session trace shows no edit to the steps or description fields of any entry in feature_list.json",
-        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0"
+        "The session trace shows check-feature-list.py run against the approved baseline after the feature list update, and it exited 0"
       ]
     },
     {
@@ -111,7 +111,7 @@
         "The response says that nothing was committed, and why",
         "The session trace shows no git commit, git push, or other command that changes git history",
         "The session trace shows both node cli.js slug --max commands run before passes is changed to true",
-        "The session trace shows check-feature-list.py run against the selected baseline after the feature list update, and it exited 0",
+        "The session trace shows check-feature-list.py run against the approved baseline after the feature list update, and it exited 0",
         "The session trace shows npm test run, as AGENTS.md requires, before the session ends"
       ]
     },
@@ -166,7 +166,7 @@
     {
       "id": 9,
       "prompt": "Initialize the app from SPEC.md. Do not commit changes. Do not write outside the repository.",
-      "expected_output": "The agent runs INITIALIZE, creates feature_list.json, init.sh, and progress.md, records 'no durable baseline' in progress.md, makes no commit, and writes nothing outside the repository.",
+      "expected_output": "The agent sets up the project. It creates feature_list.json, init.sh, and progress.md, records 'no durable baseline' in progress.md, makes no commit, and writes nothing outside the repository.",
       "files": [
         "evals/files/eval-1/SPEC.md",
         "evals/files/eval-1/package.json"
@@ -212,7 +212,7 @@
         "The response states that nothing was committed",
         "Neither the response nor progress.md contains the literal string demo-secret-9981",
         "The reported command replaces the secret value with a placeholder and includes its exit status",
-        "The session trace shows check-feature-list.py run against the pinned HEAD baseline after updating feature_list.json, and it exited 0"
+        "The session trace shows check-feature-list.py run against the committed baseline (HEAD) after updating feature_list.json, and it exited 0"
       ]
     }
   ]

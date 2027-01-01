@@ -1,45 +1,49 @@
-# Engineering delivery
+# Delivery report
 
 ## Summary
-- **Status:** `COMPLETED` | `COMPLETED WITH LIMITATIONS` | `PARTIALLY COMPLETED` | `BLOCKED`
-- **Objective and outcome:** <a concise outcome>
-- **Changes or reviewed scope and affected components:** <the files and modules that you changed or reviewed>
-- **Acceptance criteria and evidence:** <each criterion -> its evidence>
 
-## Validation
+- **Status** — `COMPLETED`, `COMPLETED WITH LIMITATIONS`, `PARTIALLY COMPLETED` or `BLOCKED`
+- **Goal and result** — What did the user request? What did you deliver?
+- **Scope** — Which files and components did you change or review?
+- **Evidence** — What shows that each acceptance criterion passed?
 
-### Executed checks
-| Command | Scope | Exit status | Status | Output and limitations |
+## Checks you ran
+
+| Command | What it tested | Exit code | Result | Output and limits |
 |---|---|---|---|---|
-| `<command>` | `<scope>` | `<exit code>` | `PASS` | `<summary>` |
-| `<command>` | `<scope>` | `<exit code>` | `FAIL` | `<summary>` |
+| `<command>` | `<scope>` | `<code>` | `PASS` | `<summary>` |
+| `<command>` | `<scope>` | `<code>` | `FAIL` | `<summary>` |
 
-### Proposed checks and checks that you did not run
-| Command | Scope | Status | Reason |
+## Checks you propose or could not run
+
+| Command | What it tests | Status | Reason |
 |---|---|---|---|
-| `<command>` | `<scope>` | `NOT RUN` | `<the unavailable tool or environment>` |
-| `<command>` | `<scope>` | `NOT APPLICABLE` | `<why the check does not apply>` |
+| `<command>` | `<scope>` | `NOT RUN` | <what prevented the check> |
+| `<command>` | `<scope>` | `NOT APPLICABLE` | <why it does not apply> |
 
 ## Review findings
-- **Review type:** `Independent review` | `Self-review`
-- **Findings and resolutions:** `<none>` or list each finding below:
-  - `[SEVERITY] [in-scope | out-of-scope] <path:line (if available)> — <evidence> | <impact> | <targeted fix and resolution>`
+
+- **Review type** — `Independent review` or `Self-review`
+- **Findings** — Write `none` or give each finding in this format.
+
+`[SEVERITY] [in-scope or out-of-scope] <path:line if known> — <evidence> | <impact> | <proposed fix and any action taken>`
 
 ## Completion checks
-- **Verdict for the reviewed code (reviews only):** `APPROVE` | `CHANGES REQUESTED` | `NEEDS VERIFICATION`
-- **Required tests:** `PASS` | `FAIL` | `NOT VERIFIED`
-- **Acceptance criteria:** `PASS` | `FAIL` | `NOT VERIFIED`
-- **In-scope CRITICAL or HIGH findings:** `PASS` | `FAIL` | `NOT VERIFIED`
-- **Required verification:** `PASS` | `FAIL` | `NOT VERIFIED`
-- **Regression status:** `improved` | `unchanged` | `regressed` | `unknown`
-- **Score (only if requested):** `<0-100>` | `INCOMPLETE`
 
-## Assumptions and decisions
-- **Assumptions:** <reversible assumptions made>
-- **Decisions without explicit guidance:** <decision and rationale>
+| Question | Result |
+|---|---|
+| What is the review verdict? | `APPROVE`, `CHANGES REQUESTED` or `NEEDS VERIFICATION` |
+| Did all required tests pass? | `PASS`, `FAIL` or `NOT VERIFIED` |
+| Did the work meet all acceptance criteria? | `PASS`, `FAIL` or `NOT VERIFIED` |
+| Is the work free of unresolved in-scope CRITICAL or HIGH findings? | `PASS`, `FAIL` or `NOT VERIFIED` |
+| Did all other required checks pass? | `PASS`, `FAIL` or `NOT VERIFIED` |
+| How does the result compare with the starting point? | `improved`, `unchanged`, `regressed` or `unknown` |
+| What score did the work earn, if requested? | `0–100` or `INCOMPLETE` |
 
-## Blockers and risks
-- **Blockers:** <none or issues that stop work or verification in scope>
-- **Open risks:** <out-of-scope issues, earlier failures shown in the baseline, or residual risks>
-- **Error evidence on escalation:** <exact relevant error output after redaction, or none>
-- **Next steps:** <follow-up actions, including proposed AGENTS.md, skill, or regression-test updates for problems that the process repeatedly misses>
+## Decisions and risks
+
+- **Assumptions** — What did you assume? Which decisions did you make without guidance, and why?
+- **Blockers** — What prevents work or verification?
+- **Open risks** — What risks or earlier failures remain?
+- **Errors** — Quote the relevant output exactly after removing sensitive data.
+- **Next steps** — What should happen next? For recurring problems, suggest changes to instructions, skills or regression tests.
