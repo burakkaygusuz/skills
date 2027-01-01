@@ -339,8 +339,7 @@ def _check_scope(old: Checkpoint, new: Checkpoint, approved: bool) -> list[str]:
     after = {task["id"]: task["acceptance"] for task in new["tasks"]}
     if not approved and any(after.get(key) != before[key] for key in before):
         return [
-            "Task removed or acceptance changed without a scope change. Restore it, or"
-            " ask the user to approve the change and then add --scope-change"
+            "Task removed or acceptance changed without a scope change. Restore it, or ask the user to approve the change and then add --scope-change"
         ]
     return [
         f"task '{task['id']}' has new or changed checks. Move any evidence to"
