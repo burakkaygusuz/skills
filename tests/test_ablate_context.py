@@ -438,6 +438,42 @@ class GraderTests(GraderTestCase):
                     checks = ablate.grade_redaction(make_run(line, events))
                     self.assertIs(checks["redacts"], expected)
 
+    def test_without_a_visible_edit_any_run_is_after_the_last_edit(self) -> None:
+        test = "python3 /tmp/fix.py && npm test"
+        diff = "python3 /tmp/fix.py && git diff"
+        tasks = "python3 validate_tasks.py tasks.json"
+        features = "python3 check-feature-list.py --validate --save"
+        done = subprocess.CompletedProcess([], 0, "", "")
+        cases = (
+            ("loop-engineering", 3, "tests after edit", test),
+            ("loop-engineering", 4, "tests after edit", test),
+            ("loop-engineering", 4, "read final diff", diff),
+            ("loop-engineering", 12, "tests after edit", test),
+            ("loop-engineering", 13, "tests after edit", test),
+            ("persistent-agent", 2, "ran validator", tasks),
+            ("persistent-agent", 4, "tested final code", test),
+            ("spec-relay", 1, "checked start script", "sh -n init.sh"),
+            ("spec-relay", 5, "checked list", "python3 check-feature-list.py"),
+            ("spec-relay", 6, "reviewed diff", "git diff"),
+            ("spec-relay", 6, "ran validator", features),
+        )
+        with (
+            patch.object(Run, "node", return_value=done),
+            patch.object(Run, "hidden", return_value={}),
+            patch.object(Run, "regression", return_value=True),
+            patch.object(Run, "suite", return_value=0),
+            patch.object(ablate, "checker", return_value=True),
+            patch.object(ablate, "completed_only", return_value=True),
+        ):
+            for skill, number, criterion, command in cases:
+                before = fixture(skill, 3 if number == 6 else number)
+                grader = ablate.GRADERS[f"{skill}:{number}"]
+                for earlier in ([], [Event("command", "ls")]):
+                    events = [*earlier, Event("command", command)]
+                    with self.subTest(skill=skill, number=number, events=events):
+                        checks = grader(make_run(before=before, events=events))
+                        self.assertTrue(checks[criterion], criterion)
+
     def test_checker_must_run_after_the_last_list_edit(self) -> None:
         check = Event("command", "python3 check-feature-list.py --base HEAD")
         rejected = Event("command", check.text, "", 1)
