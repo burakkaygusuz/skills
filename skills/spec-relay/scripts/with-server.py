@@ -4,8 +4,10 @@ Usage: with-server.py [--start SCRIPT] [--port N] [--timeout SECONDS] [-- COMMAN
 
 The app and COMMAND receive PORT. COMMAND also receives BASE_URL. A single COMMAND
 argument runs in a shell. Without COMMAND, the app runs until this program receives
-SIGINT or SIGTERM. The program stops only processes that it started.
+SIGINT, SIGTERM or SIGHUP. Such a signal also stops COMMAND and its child processes.
+The program stops only processes that it started.
 Exit status: the status of COMMAND, or 125 if the app did not start correctly.
+It is 127 if the COMMAND program is missing and 126 if it cannot run.
 
 Example:
   with-server.py -- 'curl -sf "$BASE_URL/health"'
@@ -14,6 +16,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import math
 import os
 import shutil
@@ -51,7 +54,7 @@ def free_port() -> int:
 
 
 def listeners(port: int) -> list[int] | None:
-    """Return the PIDs that listen on the port, or None if lsof is unavailable."""
+    """Return the PIDs that listen on the port, or None if lsof cannot tell."""
     lsof = shutil.which("lsof")
     if lsof is None:
         return None
@@ -105,8 +108,36 @@ def stop(app: subprocess.Popen[bytes]) -> None:
             time.sleep(0.02)
 
 
+def stop_command(command: subprocess.Popen[bytes]) -> None:
+    pids = [command.pid]
+    ps = shutil.which("ps")
+    if ps:
+        # COMMAND shares our process group, so that it can read from the terminal.
+        table = subprocess.run(
+            [ps, "-A", "-o", "pid=", "-o", "ppid="],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        rows = [line.split() for line in table.stdout.splitlines()]
+        for parent in pids:
+            pids += [int(pid) for pid, ppid in rows if int(ppid) == parent]
+    # The parent goes first, so that it cannot start more children.
+    command.kill()
+    for pid in pids[1:]:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGKILL)
+    command.wait()
+
+
 def interrupt(_signum: int, _frame: object) -> NoReturn:
     raise KeyboardInterrupt
+
+
+def ignore_signals() -> None:
+    """Do not let another signal interrupt the cleanup."""
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
 
 
 def main() -> int:
@@ -135,6 +166,9 @@ def main() -> int:
         "BASE_URL": f"http://localhost:{port}",
     }
     signal.signal(signal.SIGTERM, interrupt)
+    # nohup ignores SIGHUP to keep the program running.
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, interrupt)
     with tempfile.TemporaryFile("w+", errors="replace") as log:
         app = subprocess.Popen(
             ["sh", args.start],
@@ -146,19 +180,40 @@ def main() -> int:
         )
         try:
             pids = wait_until_ready(app, port, args.timeout)
-            shown = ", ".join(map(str, pids)) if pids else "unknown (lsof unavailable)"
+            shown = ", ".join(map(str, pids)) if pids else "unknown"
             print(
                 f"app: port {port}, PID {app.pid}, listener PID {shown}",
                 file=sys.stderr,
                 flush=True,
             )
+            if not pids:
+                print(
+                    "warning: lsof is missing or found no listener, so this program"
+                    f" cannot confirm that the app owns port {port}. Check that the"
+                    " port is free after this program stops.",
+                    file=sys.stderr,
+                    flush=True,
+                )
             if not args.command:
                 app.wait()
                 raise StartError(f"the app stopped with exit status {app.returncode}")
             command = args.command[0] if len(args.command) == 1 else args.command
-            return subprocess.run(
-                command, check=False, env=env, shell=isinstance(command, str)
-            ).returncode
+            try:
+                child = subprocess.Popen(
+                    command, env=env, shell=isinstance(command, str)
+                )
+            except OSError as e:
+                print(
+                    f"error: cannot run {args.command[0]}: {e.strerror}",
+                    file=sys.stderr,
+                )
+                return 127 if isinstance(e, FileNotFoundError) else 126
+            try:
+                return child.wait()
+            except KeyboardInterrupt:
+                ignore_signals()
+                stop_command(child)
+                raise
         except StartError as e:
             log.seek(0)
             print(f"error: {e}\n{log.read()[-2000:]}", file=sys.stderr)
@@ -166,6 +221,7 @@ def main() -> int:
         except KeyboardInterrupt:
             return 130
         finally:
+            ignore_signals()
             stop(app)
             print("app: stopped", file=sys.stderr)
 

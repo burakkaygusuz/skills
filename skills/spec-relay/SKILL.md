@@ -7,9 +7,9 @@ description: >-
   A feature_list.json file alone is not a reason to use this skill. Look for a request to set up the checklist, build, continue or finish the work.
   Skip isolated changes, bug fixes, refactors, reviews, and plans.
 license: MIT
-compatibility: Requires Python 3. Git is optional.
+compatibility: Requires Python 3.9+ and a POSIX system with sh, such as macOS or Linux. Git and lsof are optional.
 metadata:
-  version: "1.0.0"
+  version: '1.5.0' # x-release-please-version
 ---
 
 # Spec Relay

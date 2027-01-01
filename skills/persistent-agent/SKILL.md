@@ -2,8 +2,9 @@
 name: persistent-agent
 description: Start, resume, verify, or hand off long-running work across sessions using checkpoints saved in the project and checks for each task. Use for multi-session coding, migrations, research, writing, interrupted tasks, or requests such as "pick up where you left off" and "save progress". Skip questions you can answer in one reply.
 license: MIT
+compatibility: Requires Python 3.9+. Git is optional.
 metadata:
-  version: "1.0.0"
+  version: '1.5.0' # x-release-please-version
 ---
 
 # Persistent Agent
@@ -42,12 +43,12 @@ Reply in the user's language. Do not promise to continue later unless a separate
 
 ### Task statuses
 
-| Status | Allowed next status |
-|---|---|
-| `pending` | `in_progress` or `blocked` |
-| `in_progress` | `passed`, `blocked` or `pending` |
-| `passed` | `pending` or `blocked` if a check changes, fails or cannot be rerun when required |
-| `blocked` | `pending` or `in_progress` |
+| Status        | Allowed next status                                                               |
+| ------------- | --------------------------------------------------------------------------------- |
+| `pending`     | `in_progress` or `blocked`                                                        |
+| `in_progress` | `passed`, `blocked` or `pending`                                                  |
+| `passed`      | `pending` or `blocked` if a check changes, fails or cannot be rerun when required |
+| `blocked`     | `pending` or `in_progress`                                                        |
 
 ### Choose and verify a task
 

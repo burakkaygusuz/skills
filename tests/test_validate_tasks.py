@@ -311,12 +311,12 @@ class SchemaTests(unittest.TestCase):
             ),
             (task, dict.fromkeys(validator.REQUIRED_TASK_KEYS, "Yes")),
         ):
-            rows = re.findall(r"^\| `(\w+)` \| (Yes|No) \|", table, re.MULTILINE)
+            rows = re.findall(r"^\| `(\w+)` +\| (Yes|No) +\|", table, re.MULTILINE)
             self.assertEqual(dict(rows), expected)
 
         text = (skill / "SKILL.md").read_text("utf-8")
         table = text.partition("### Task statuses")[2].partition("###")[0]
-        statuses = re.findall(r"^\| `(\w+)` \|", table, re.MULTILINE)
+        statuses = re.findall(r"^\| `(\w+)` +\|", table, re.MULTILINE)
         self.assertEqual(sorted(statuses), sorted(validator.VALID_STATUSES))
 
 

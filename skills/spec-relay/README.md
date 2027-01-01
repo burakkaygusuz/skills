@@ -6,7 +6,7 @@ Use Spec Relay to build an app from a specification over several sessions. It re
 
 ## Use
 
-[Install the skill](../../README.md#install). It needs Python 3. Git is optional. Then ask, for example:
+[Install the skill](../../README.md#install). It needs Python 3.9+ and a POSIX system with `sh`, such as macOS or Linux. Git is optional. With `lsof`, the agent can also confirm that the app owns its port. Then ask, for example:
 
 - "Set up the app described in SPEC.md so later sessions can build it feature by feature."
 - "Keep building. Pick up from the last session."

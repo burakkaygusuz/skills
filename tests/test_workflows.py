@@ -144,6 +144,15 @@ class WorkflowTests(unittest.TestCase):
             ),
         )
 
+    def test_skill_versions_match_the_release(self) -> None:
+        manifest = json.loads((ROOT / ".github/release/manifest.json").read_text())
+        # release-please updates only lines with this comment.
+        version = re.escape(manifest["skills"])
+        line = rf"""\n  version: (["']){version}\1 # x-release-please-version\n"""
+        for path in ROOT.glob("skills/*/SKILL.md"):
+            with self.subTest(skill=path.parent.name):
+                self.assertRegex(path.read_text(encoding="utf-8"), line)
+
     def test_shellcheck_reads_each_shell_script(self) -> None:
         scripts = {
             path.relative_to(ROOT).as_posix()
