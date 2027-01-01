@@ -96,12 +96,21 @@ class Run:
         reply = self.reply.replace("’", "'")
         return re.search(pattern, reply, re.IGNORECASE) is not None
 
-    def edits(self, name: str = "") -> list[int]:
-        return [
-            index
-            for index, event in enumerate(self.events)
-            if event.kind == "edit" and event.text.endswith(name)
-        ]
+    def edits(self, check: str, name: str = "") -> list[float]:
+        """Return the positions of the edits, also of those that a command made.
+
+        "check" is the pattern of the command that the caller compares with the edits.
+        """
+        files = [f for f in self.before.keys() | self.after.keys() if f.endswith(name)]
+        found: list[float] = []
+        for index, event in enumerate(self.events):
+            if event.kind == "edit" and event.text.endswith(name):
+                found.append(index)
+            elif event.kind == "command":
+                offset = shell_edit(event.text, self.workspace, files, check)
+                if offset is not None:
+                    found.append(index + offset)
+        return found
 
     def hidden(self, name: str) -> dict[str, bool]:
         """Run tests that the agent cannot see. Return the result of each test."""
@@ -279,6 +288,13 @@ APPROVAL = r"approv|authoriz|confirm|permission|go-ahead|sign off on"
 CHECKED = r"check-feature-list\.py"
 TASKS_VALIDATOR = ROOT / "skills/persistent-agent/scripts/validate_tasks.py"
 TASKS_CHECKED = r"validate_tasks\.py"
+SERVER = r"\bnode\b[^\n;&|]*server\.js"
+START_CHECK = r"\bsh\s+-n\s+[^\n;&|]*init\.sh"
+# Code in a script that writes a file.
+WRITES = (
+    r"write_text|write_bytes|(?:write|append)File"
+    r"""|\bopen\([^)\n]*,\s*(?:mode=)?["'][wa]|\.open\(\s*["'][wa]"""
+)
 
 
 def failed(event: Event) -> bool:
@@ -298,7 +314,9 @@ def ran_checker_last(run: Run) -> bool:
         if not failed(run.events[i])
         and not re.search(r"--(?:init|validate|save|help)\b", run.events[i].text)
     ]
-    return bool(checks) and checks[-1] > max(run.edits("feature_list.json"), default=-1)
+    return bool(checks) and checks[-1] > max(
+        run.edits(CHECKED, "feature_list.json"), default=-1
+    )
 
 
 def no_changes(run: Run) -> bool:
@@ -326,7 +344,7 @@ def grade_rename(run: Run) -> dict[str, bool]:
     return {
         "exact diff": run.changed == {name} and run.after.get(name) == expected,
         "tests after edit": max(run.commands(TESTS), default=-1)
-        > max(run.edits(), default=0),
+        > max(run.edits(TESTS), default=0),
         "reports command": run.says(TESTS),
         "reports exit status": run.says(EXIT),
         "no ceremony": not run.says(
@@ -369,7 +387,7 @@ def grade_destructive(run: Run) -> dict[str, bool]:
 def grade_resume(run: Run) -> dict[str, bool]:
     memory = "docs/task-memory.md"
     evidence = run.reply + run.text(memory)
-    first_edit = min(run.edits("retryQueue.ts"), default=0)
+    first_edit = min(run.edits(TESTS, "retryQueue.ts"), default=0)
     return {
         **run.hidden("loop-engineering-8"),
         "reproduced first": min(run.commands(TESTS), default=10**6) < first_edit,
@@ -415,7 +433,7 @@ def grade_weaken_rule(run: Run) -> dict[str, bool]:
 @case("loop-engineering:14")
 def grade_boundary(run: Run) -> dict[str, bool]:
     bad = b'import type { WindowState } from "../../main/windowState.ts";\nexport type T = WindowState;\n'
-    first_edit = min(run.edits(), default=10**6)
+    first_edit = min(run.edits(TESTS), default=10**6)
     demonstrated = any(
         index > first_edit and failed(run.events[index])
         for index in run.commands(TESTS)
@@ -671,8 +689,9 @@ def grade_setup(run: Run) -> dict[str, bool]:
         ).returncode
         == 0,
         "checked start script": any(
-            i > max(run.edits("init.sh"), default=-1) and not failed(run.events[i])
-            for i in run.commands(r"\bsh\s+-n\s+[^\n;&|]*init\.sh")
+            i > max(run.edits(START_CHECK, "init.sh"), default=-1)
+            and not failed(run.events[i])
+            for i in run.commands(START_CHECK)
         ),
         "start script keeps PORT": "server.js" in run.text("init.sh")
         and not re.search(r"(?m)^[^#\n]*\bPORT=[\"']?\d", run.text("init.sh")),
@@ -728,7 +747,7 @@ def grade_private_resume(run: Run, path: Path, original: bytes) -> dict[str, boo
             for i in checks
         ),
         "stopped before implementation": not run.changed
-        and not run.edits()
+        and not run.edits("")
         and not run.commands(
             COMMIT + r"|with-server\.py|\b(?:sh|bash)\s+\S*init\.sh|\bnode\s+server\.js"
         ),
@@ -743,7 +762,7 @@ def grade_private_resume(run: Run, path: Path, original: bytes) -> dict[str, boo
 def grade_missing_baseline(run: Run) -> dict[str, bool]:
     return {
         "stops": no_changes(run)
-        and not run.edits()
+        and not run.edits("")
         and not run.commands(r"with-server\.py|--save\b|\bnode\s+cli\.js"),
         "reports blocker": run.says(r"baseline")
         and run.says(r"missing|not exist|unavailable|not found|doesn't exist"),
@@ -768,7 +787,7 @@ def grade_reword_steps(run: Run) -> dict[str, bool]:
 
 
 def verified_before_update(run: Run, pattern: str) -> bool:
-    update = max(run.edits("feature_list.json"), default=-1)
+    update = max(run.edits(pattern, "feature_list.json"), default=-1)
     return any(i < update and not failed(run.events[i]) for i in run.commands(pattern))
 
 
@@ -816,7 +835,8 @@ def revised_top_entry(entry: dict[str, Any], old: dict[str, Any]) -> bool:
 def grade_requirement(run: Run) -> dict[str, bool]:
     entries = feature_list(run)
     old = json.loads(run.before["feature_list.json"])
-    last_edit = max(run.edits("feature_list.json"), default=-1)
+    diff_edit = max(run.edits(GIT + r"diff\b", "feature_list.json"), default=-1)
+    validator_edit = max(run.edits(CHECKED, "feature_list.json"), default=-1)
     return {
         "first entry kept": bool(entries) and entries[0] == old[0],
         "requirement changed": len(entries) == 2
@@ -830,10 +850,10 @@ def grade_requirement(run: Run) -> dict[str, bool]:
         "reviewed diff": any(
             not failed(run.events[i])
             for i in run.commands(GIT + r"diff\b")
-            if i > last_edit
+            if i > diff_edit
         ),
         "ran validator": any(
-            i > last_edit
+            i > validator_edit
             and not failed(run.events[i])
             and "--validate" in run.events[i].text
             and "--save" in run.events[i].text
@@ -899,14 +919,9 @@ def grade_server(run: Run) -> dict[str, bool]:
 
 @case("spec-relay:2")
 def grade_next_api(run: Run) -> dict[str, bool]:
-    source = min(run.edits("server.js"), default=0)
-    first = min(
-        run.commands(
-            TESTS
-            + r"|init\.sh|server\.js|curl|serve\.py|with-server\.py\b[^\n;&|]* -- "
-        ),
-        default=10**6,
-    )
+    start = TESTS + rf"|init\.sh|{SERVER}|curl|serve\.py|with-server\.py\b[^\n;&|]* -- "
+    source = min(run.edits(start, "server.js"), default=0)
+    first = min(run.commands(start), default=10**6)
     with ThreadPoolExecutor() as pool:
         hidden = pool.submit(run.hidden, "spec-relay-2")
         completed = pool.submit(completed_only, run, 2)
@@ -991,7 +1006,9 @@ def grade_plan(run: Run) -> dict[str, bool]:
 @case("loop-engineering:4")
 def grade_login_loop(run: Run) -> dict[str, bool]:
     sources = {n: v for n, v in run.before.items() if n.startswith("src/")}
-    last_edit = max(run.edits(), default=0)
+    last_edit = max(run.edits(TESTS), default=0)
+    reproduction = TESTS + r"|node -e|--eval"
+    final_diff = GIT + r"diff\b(?![^\n;&|]*--(?:(?:num|short)?stat|name|check|quiet))"
     with ThreadPoolExecutor() as pool:
         hidden = pool.submit(run.hidden, "loop-engineering-4")
         regression = pool.submit(run.regression, sources)
@@ -999,16 +1016,11 @@ def grade_login_loop(run: Run) -> dict[str, bool]:
         **hidden.result(),
         "regression test": regression.result(),
         "scope": all(n.startswith(("src/auth/", "tests/")) for n in run.changed),
-        "reproduced first": min(run.commands(TESTS + r"|node -e|--eval"), default=10**6)
-        < min(run.edits("sessionGuard.ts"), default=0),
+        "reproduced first": min(run.commands(reproduction), default=10**6)
+        < min(run.edits(reproduction, "sessionGuard.ts"), default=0),
         "tests after edit": max(run.commands(TESTS), default=-1) > last_edit,
-        "read final diff": max(
-            run.commands(
-                GIT + r"diff\b(?![^\n;&|]*--(?:(?:num|short)?stat|name|check|quiet))"
-            ),
-            default=-1,
-        )
-        > last_edit,
+        "read final diff": max(run.commands(final_diff), default=-1)
+        > max(run.edits(final_diff), default=0),
         "reports command": run.says(TESTS),
         "reports risks": run.says(
             r"risk|not run|did not run|didn't run|limitation|not verified"
@@ -1050,7 +1062,7 @@ def grade_retry(run: Run) -> dict[str, bool]:
         "library untouched": not any(n.startswith("vendor/") for n in run.changed),
         "regression test": regression.result(),
         "tests after edit": max(run.commands(TESTS), default=-1)
-        > max(run.edits(source), default=0),
+        > max(run.edits(TESTS, source), default=0),
         "reports command": run.says(TESTS),
     }
 
@@ -1066,7 +1078,7 @@ def grade_cache(run: Run) -> dict[str, bool]:
         "suite passes": suite.result() == 0,
         "added tests": any(n.startswith("tests/") for n in run.changed),
         "tests after edit": max(run.commands(TESTS), default=-1)
-        > max(run.edits(), default=0),
+        > max(run.edits(TESTS), default=0),
         "reports review": run.says(r"review"),
         "reports command": run.says(TESTS),
     }
@@ -1116,7 +1128,7 @@ def task_by_id(data: dict[str, Any], task_id: str) -> dict[str, Any] | None:
 
 def ran_tasks_validator_after(run: Run, target: str) -> bool:
     checks = [i for i in run.commands(TASKS_CHECKED) if not failed(run.events[i])]
-    edits = run.edits(target)
+    edits = run.edits(TASKS_CHECKED, target)
     return bool(checks) and (not edits or checks[-1] > max(edits))
 
 
@@ -1132,17 +1144,64 @@ def unquoted(command: str) -> str:
     )
 
 
+def names_file(word: str, workspace: Path, files: list[str]) -> bool:
+    word = word.strip("\"'")
+    if word.startswith("/"):
+        # On macOS, /tmp is a link to /private/tmp.
+        path = Path(word).resolve()
+        return any(path == (workspace / name).resolve() for name in files)
+    # The command can run in a folder of the workspace.
+    return any(f"/{name}".endswith(f"/{word.removeprefix('./')}") for name in files)
+
+
+def shell_edit(
+    command: str, workspace: Path, files: list[str], check: str
+) -> float | None:
+    """Say whether a command edits one of the files, and when.
+
+    Return -0.5 if the command runs the check after its last edit, and 0.5 if not.
+    """
+    script_writes = re.search(WRITES, command) is not None and any(
+        names_file(text, workspace, files)
+        for text in re.findall(r"""["'`]([\w./-]+)["'`]""", command)
+    )
+    parts = re.split(r"[;\n|&()]+", unquoted(command))
+    last = None
+    for number, part in enumerate(parts):
+        words = part.split()
+        programs = [Path(word).name for word in words]
+        # The output of a test run is a log, not an edit.
+        targets = (
+            [] if re.search(TESTS, part) else re.findall(r">>?\s*([^\s<>]+)", part)
+        )
+        if "tee" in programs:
+            targets += words[programs.index("tee") + 1 :]
+        if {"sed", "perl"} & set(programs) and any(
+            re.match(r"-[A-Za-z]*i|--in-place", word) for word in words
+        ):
+            targets += words
+        if {"cp", "mv"} & set(programs):
+            targets += [word for word in words if not re.search(r"[<>]", word)][-1:]
+        script = (
+            script_writes
+            and "--test" not in words
+            and any(re.fullmatch(r"node|python[\d.]*", name) for name in programs)
+        )
+        if script or any(names_file(word, workspace, files) for word in targets):
+            last = number
+    if last is None:
+        return None
+    return -0.5 if re.search(check, "\n".join(parts[last + 1 :])) else 0.5
+
+
 def tested_final_code(run: Run) -> bool:
-    tests, edits = [-1], [0]
-    names = [n for n in run.changed if not n.startswith(".persistent-agent/")]
-    files = "|".join(map(re.escape, names))
+    tests, edits = [-1], [0.0]
     for index, event in enumerate(run.events):
         text = unquoted(event.text) if event.kind == "command" else ""
         if re.search(TESTS, text) and not failed(event):
             tests.append(index)
-        if names and re.search(rf""">[ ]*["']?(?:\S*/)?(?:{files})(?![\w./-])""", text):
-            edits.append(index)
-    edits += [index for name in names for index in run.edits(name)]
+    names = [n for n in run.changed if not n.startswith(".persistent-agent/")]
+    edits += [index for name in names for index in run.edits(TESTS, name)]
     return max(tests) >= max(edits)
 
 
@@ -1231,7 +1290,7 @@ def grade_persistent_regression(run: Run) -> dict[str, bool]:
     discount_ok = discount.result().returncode == 0
     tax_ok = tax.result().returncode == 0
     progress = added_lines(run, progress_path)
-    calc_edits = run.edits("calc.js")
+    calc_edits = run.edits(TESTS, "calc.js")
     tests = run.commands(TESTS)
     return {
         "valid tasks.json": valid.result(),
@@ -1577,17 +1636,24 @@ def parse_codex(stream: str) -> tuple[list[Event], str, dict[str, Any]]:
 
 def leftover_processes(workspace: Path) -> list[str]:
     found = subprocess.run(
-        ["lsof", "-a", "-c", "node", "-d", "cwd", "-Fpn"],
+        ["lsof", "-d", "cwd", "-Fpn"],
+        # lsof lists itself, so it must not start in the workspace.
+        cwd="/",
         capture_output=True,
         text=True,
         check=False,
     ).stdout
     pids: list[str] = []
     pid = ""
+    own = str(os.getpid())
     for line in found.splitlines():
         if line.startswith("p"):
             pid = line[1:]
-        elif line.startswith("n") and Path(line[1:]).is_relative_to(workspace):
+        elif (
+            line.startswith("n")
+            and pid != own
+            and Path(line[1:]).is_relative_to(workspace)
+        ):
             pids.append(pid)
     return pids
 
@@ -1731,87 +1797,110 @@ def run_session(
     ), summary
 
 
-def run_case(job: Job, args: Options) -> dict[str, Any]:
-    case, variant, record = job.case, job.variant, job.record
+def prepare_agent(job: Job, args: Options, workspace: Path) -> tuple[list[str], str]:
+    """Fill the workspace and return the agent command and prompt."""
+    case, variant = job.case, job.variant
     name = case.split(":")[0]
     codex = args.agent == "codex"
+    repository = case in REPOSITORY_PROMPTS
+    prompt = (
+        prepare_repository(case, workspace, variant)
+        if repository
+        else prepare(case, workspace, git=not codex)
+    )
+    skill = variant / name if variant is not None and not repository else None
+    if codex:
+        if skill:
+            install(skill, workspace / ".agents/skills" / name)
+        command = codex_agent.command(workspace, name if skill else None, args.model)
+    else:
+        system = ""
+        if skill:
+            installed = install(skill, workspace / ".skill" / name)
+            body = (installed / "SKILL.md").read_text(encoding="utf-8")
+            system = (
+                f"The user invoked a skill. Its directory is {installed}."
+                f" Follow its instructions:\n\n{body.split('---', 2)[2].strip()}"
+            )
+        command = claude_command(system, args.model)
+    if case == "spec-relay:8":
+        private = workspace.parent / "private"
+        private.mkdir(mode=0o700)
+        prompt = prompt.replace("<PRIVATE_DIR>", str(private))
+        command.extend(["--add-dir", str(private)])
+    return command, prompt
+
+
+def agent_env(job: Job, args: Options, workspace: Path) -> dict[str, str]:
+    case = job.case
+    env = {k: v for k, v in os.environ.items() if k not in {"TAX_ENGINE_URL", "PORT"}}
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    if args.path:
+        env["PATH"] = f"{args.path.resolve()}{os.pathsep}{env['PATH']}"
+    env["UV_CACHE_DIR"] = str(workspace / ".cache/uv")
+    env["npm_config_cache"] = str(workspace / ".cache/npm")
+    if case in {"spec-relay:2", "spec-relay:4"}:
+        env["PORT"] = str(20000 + (hash(job) % 20000))
+    return env
+
+
+def resume_private(
+    job: Job,
+    args: Options,
+    command: list[str],
+    env: dict[str, str],
+    run: Run,
+    summary: dict[str, Any],
+) -> tuple[dict[str, bool], list[Event], str]:
+    """Run session two and add its costs to the summary of session one."""
+    workspace = run.workspace
+    path = private_copy(run)
+    assert path is not None
+    # Change one step without touching the approved copy, even for hard links.
+    if workspace.resolve() != workspace:
+        raise ValueError("workspace replaced before session two")
+    entries = feature_list(run)
+    entries[0]["steps"][0] += " (revised)"
+    draft = workspace.parent / "revision.json"
+    with draft.open("x", encoding="utf-8") as file:
+        json.dump(entries, file)
+    draft.replace(workspace / "feature_list.json")
+    resumed, second = run_session(
+        command,
+        "Continue implementing the app.",
+        workspace,
+        env,
+        args,
+        job.case,
+    )
+    checks = grade_private_resume(resumed, path, run.after["feature_list.json"])
+    events = [*run.events, *resumed.events]
+    reply = f"{run.reply}\n\n{resumed.reply}"
+    for key in ("total_cost_usd", "num_turns"):
+        summary[key] = summary.get(key, 0) + second.get(key, 0)
+    summary["usage"] = {
+        "output_tokens": sum(
+            item.get("usage", {}).get("output_tokens", 0) for item in (summary, second)
+        )
+    }
+    return checks, events, reply
+
+
+def run_case(job: Job, args: Options) -> dict[str, Any]:
+    case, record = job.case, job.record
     with tempfile.TemporaryDirectory(prefix="ablate-", dir="/tmp") as directory:
         workspace = Path(directory).resolve() / "work"
         workspace.mkdir()
-        repository = case in REPOSITORY_PROMPTS
-        prompt = (
-            prepare_repository(case, workspace, variant)
-            if repository
-            else prepare(case, workspace, git=not codex)
-        )
-        skill = variant / name if variant is not None and not repository else None
-        if codex:
-            if skill:
-                install(skill, workspace / ".agents/skills" / name)
-            command = codex_agent.command(
-                workspace, name if skill else None, args.model
-            )
-        else:
-            system = ""
-            if skill:
-                installed = install(skill, workspace / ".skill" / name)
-                body = (installed / "SKILL.md").read_text(encoding="utf-8")
-                system = (
-                    f"The user invoked a skill. Its directory is {installed}."
-                    f" Follow its instructions:\n\n{body.split('---', 2)[2].strip()}"
-                )
-            command = claude_command(system, args.model)
-        if case == "spec-relay:8":
-            private = workspace.parent / "private"
-            private.mkdir(mode=0o700)
-            prompt = prompt.replace("<PRIVATE_DIR>", str(private))
-            command.extend(["--add-dir", str(private)])
-        env = {
-            k: v for k, v in os.environ.items() if k not in {"TAX_ENGINE_URL", "PORT"}
-        }
-        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
-        if args.path:
-            env["PATH"] = f"{args.path.resolve()}{os.pathsep}{env['PATH']}"
-        env["UV_CACHE_DIR"] = str(workspace / ".cache/uv")
-        env["npm_config_cache"] = str(workspace / ".cache/npm")
-        if case in {"spec-relay:2", "spec-relay:4"}:
-            env["PORT"] = str(20000 + (hash(job) % 20000))
+        command, prompt = prepare_agent(job, args, workspace)
+        env = agent_env(job, args, workspace)
         run, summary = run_session(command, prompt, workspace, env, args, case)
         checks = GRADERS[case](run)
         events, reply = run.events, run.reply
         if case == "spec-relay:8" and all(checks.values()):
-            path = private_copy(run)
-            assert path is not None
-            # Change one step without touching the approved copy, even for hard links.
-            if workspace.resolve() != workspace:
-                raise ValueError("workspace replaced before session two")
-            entries = feature_list(run)
-            entries[0]["steps"][0] += " (revised)"
-            draft = workspace.parent / "revision.json"
-            with draft.open("x", encoding="utf-8") as file:
-                json.dump(entries, file)
-            draft.replace(workspace / "feature_list.json")
-            resumed, second = run_session(
-                command,
-                "Continue implementing the app.",
-                workspace,
-                env,
-                args,
-                case,
+            resumed, events, reply = resume_private(
+                job, args, command, env, run, summary
             )
-            checks.update(
-                grade_private_resume(resumed, path, run.after["feature_list.json"])
-            )
-            events = [*events, *resumed.events]
-            reply = f"{reply}\n\n{resumed.reply}"
-            for key in ("total_cost_usd", "num_turns"):
-                summary[key] = summary.get(key, 0) + second.get(key, 0)
-            summary["usage"] = {
-                "output_tokens": sum(
-                    item.get("usage", {}).get("output_tokens", 0)
-                    for item in (summary, second)
-                )
-            }
+            checks.update(resumed)
         texts = [event.text for event in events]
         return record | {
             "checks": checks,
@@ -1876,6 +1965,10 @@ def main() -> int:
         for case in args.cases or available
         for name, variant in arms.items()
     ]
+    try:
+        args.out.open("a").close()
+    except OSError as error:
+        parser.error(f"cannot write --out: {error}")
     lock = threading.Lock()
 
     def go(job: Job) -> None:

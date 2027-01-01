@@ -42,6 +42,8 @@ COVERAGE = [
     "3.14",
     "--with",
     "coverage==7.18.1",
+    "--with",
+    "skills-ref==0.1.1",
     "python",
     "-m",
     "coverage",
@@ -260,7 +262,7 @@ def install_codex() -> tuple[bool, str]:
 
 
 def install_skills_cli() -> tuple[bool, str]:
-    ok, output = run(["npx", "--yes", "skills", "add", str(ROOT), "--list"])
+    ok, output = run(["npx", "--yes", "skills@1.13.1", "add", str(ROOT), "--list"])
     missing = [name for name in skill_names() if name not in output]
     return ok and not missing, output
 

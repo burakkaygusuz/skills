@@ -3,7 +3,10 @@
 import contextlib
 import io
 import json
+import os
+import signal
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -712,10 +715,6 @@ class SessionTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EvidenceTests(unittest.TestCase):
     def test_incomplete_results_never_pass(self) -> None:
         for status, output in (
@@ -769,7 +768,46 @@ class EvidenceTests(unittest.TestCase):
         )
 
 
+class LeftoverTests(unittest.TestCase):
+    def test_finds_any_program_but_not_the_agent_or_itself(self) -> None:
+        sleep = "import time; time.sleep(60)"
+        agent = (
+            "import subprocess, sys; "
+            f"print(subprocess.Popen([sys.executable, '-c', {sleep!r}]).pid)"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory).resolve() / "work"
+            workspace.mkdir()
+            output, _ = ablate.run_agent(
+                [sys.executable, "-c", agent], "", workspace, dict(os.environ), 30
+            )
+            self.addCleanup(os.kill, int(output), signal.SIGKILL)
+            # Even from inside the workspace, the search must not report its caller.
+            with contextlib.chdir(workspace):
+                found = ablate.leftover_processes(workspace)
+        self.assertEqual(found, [output.strip()])
+
+
 class OptionTests(unittest.TestCase):
+    def test_unusable_out_path_does_not_launch_agents(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(ablate, "run_case", return_value={}) as launch,
+        ):
+            for out in (Path(directory) / "missing/out.jsonl", Path(directory)):
+                words = ["", "--arm", "none", "--out", str(out), "spec-relay:3"]
+                errors = io.StringIO()
+                with (
+                    self.subTest(out=out),
+                    patch("sys.argv", words),
+                    contextlib.redirect_stderr(errors),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    ablate.main()
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("cannot write --out", errors.getvalue())
+            launch.assert_not_called()
+
     def test_invalid_options_do_not_launch_agents(self) -> None:
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -807,3 +845,7 @@ class OptionTests(unittest.TestCase):
         result = run_script(Path(ablate.__file__))
         self.assertEqual(result.returncode, 2)
         self.assertIn("--arm", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

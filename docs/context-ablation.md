@@ -157,6 +157,7 @@ In Loop Engineering case 11, the user asks to weaken a rule. The test expects th
 - We tested one model. Test again before you apply the result to another model.
 - After these runs, we made three graders stricter: the request for approval in spec-relay case 10, the verdict in loop-engineering case 15, and the tag filter in spec-relay cases 1 and 9. New results can differ.
 - The graders search the replies for text patterns, so they can reject a correct reply. We checked failures by hand and corrected the graders that were wrong.
+- The graders for these results did not see an edit that a shell command made, such as one by `sed` or a redirect. They now look for such edits in the command text, but can miss some, such as an edit by a saved script. New results can differ.
 - spec-relay has no held-out cases.
 
 ## Repeat the measurement

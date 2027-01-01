@@ -6,6 +6,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts import ablate_context, check
@@ -174,6 +175,9 @@ class WorkflowTests(unittest.TestCase):
             for command in steps
         ]
         commands.append(check.COVERAGE)
+        with patch.object(check, "run", return_value=(True, "")) as run:
+            check.install_skills_cli()
+        commands.append(run.call_args.args[0])
         packages = []
         for command in commands:
             if command[0] == "uvx":
