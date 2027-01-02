@@ -1,3 +1,4 @@
 interface:
-  display_name: "Spec Relay"
-  short_description: "Build an application from a specification across sessions"
+  display_name: 'Spec Relay'
+  short_description: 'Build an application from a specification across sessions'
+  default_prompt: 'Use $spec-relay to build the next feature in this project and test it as a user would.'

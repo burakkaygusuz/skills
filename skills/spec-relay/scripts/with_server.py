@@ -1,6 +1,6 @@
 """Start the app, run a command against it, then stop the app.
 
-Usage: with-server.py [--start SCRIPT] [--port N] [--timeout SECONDS] [-- COMMAND...]
+Usage: with_server.py [--start SCRIPT] [--port N] [--timeout SECONDS] [-- COMMAND...]
 
 The app and COMMAND receive PORT. COMMAND also receives BASE_URL. A single COMMAND
 argument runs in a shell. Without COMMAND, the app runs until this program receives
@@ -10,7 +10,7 @@ Exit status: the status of COMMAND, or 125 if the app did not start correctly.
 It is 127 if the COMMAND program is missing and 126 if it cannot run.
 
 Example:
-  with-server.py -- 'curl -sf "$BASE_URL/health"'
+  with_server.py -- 'curl -sf "$BASE_URL/health"'
 """
 
 from __future__ import annotations

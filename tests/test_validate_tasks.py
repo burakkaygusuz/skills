@@ -296,28 +296,16 @@ class SchemaTests(unittest.TestCase):
     def test_the_agent_text_describes_the_schema(self) -> None:
         skill = PATH.parents[1]
         reference = (skill / "references/checkpoint-format.md").read_text("utf-8")
-        examples = re.findall(r"```json\n(.*?)```", reference, re.DOTALL)
-        self.assertTrue(examples)
-        for example in examples:
-            self.assertEqual(validator.validate_tasks_data(json.loads(example)), [])
-
-        top, task = re.findall(r"\| Field \|.*?\n\n", reference + "\n\n", re.DOTALL)
-        optional = (*validator.OPTIONAL_STR_LIST_KEYS, "baseline")
-        for table, expected in (
-            (
-                top,
-                dict.fromkeys(validator.REQUIRED_TOP_LEVEL_KEYS, "Yes")
-                | dict.fromkeys(optional, "No"),
-            ),
-            (task, dict.fromkeys(validator.REQUIRED_TASK_KEYS, "Yes")),
-        ):
-            rows = re.findall(r"^\| `(\w+)` +\| (Yes|No) +\|", table, re.MULTILINE)
-            self.assertEqual(dict(rows), expected)
-
-        text = (skill / "SKILL.md").read_text("utf-8")
-        table = text.partition("### Task statuses")[2].partition("###")[0]
-        statuses = re.findall(r"^\| `(\w+)` +\|", table, re.MULTILINE)
-        self.assertEqual(sorted(statuses), sorted(validator.VALID_STATUSES))
+        (text,) = re.findall(r"```json\n(.*?)```", reference, re.DOTALL)
+        example = json.loads(text)
+        self.assertEqual(validator.validate_tasks_data(example), [])
+        optional = {*validator.OPTIONAL_STR_LIST_KEYS, "baseline"}
+        required = {*validator.REQUIRED_TOP_LEVEL_KEYS}
+        self.assertEqual(example.keys(), required | optional)
+        self.assertEqual(example["tasks"][0].keys(), {*validator.REQUIRED_TASK_KEYS})
+        for name in (*optional, *validator.VALID_STATUSES):
+            with self.subTest(name=name):
+                self.assertIn(f"`{name}`", reference)
 
 
 class FileTests(unittest.TestCase):

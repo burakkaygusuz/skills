@@ -1,3 +1,4 @@
 interface:
-  display_name: "Loop Engineering"
-  short_description: "Plan, change, test, and review repository code"
+  display_name: 'Loop Engineering'
+  short_description: 'Plan, change, test, and review repository code'
+  default_prompt: 'Use $loop-engineering to fix the failing tests in this repository and report what you checked.'

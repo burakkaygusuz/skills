@@ -18,7 +18,7 @@ from tests import generate, load_script, run_script
 
 PATH = (
     Path(__file__).resolve().parents[1]
-    / "skills/spec-relay/scripts/check-feature-list.py"
+    / "skills/spec-relay/scripts/check_feature_list.py"
 )
 checker = load_script(PATH)
 
@@ -191,7 +191,7 @@ class CommandTests(unittest.TestCase):
         """Run the checker. Return its output after a check of the status."""
         out, err = io.StringIO(), io.StringIO()
         with (
-            patch("sys.argv", ["check-feature-list.py", *args]),
+            patch("sys.argv", ["check_feature_list.py", *args]),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):

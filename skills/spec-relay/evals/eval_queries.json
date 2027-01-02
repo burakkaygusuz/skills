@@ -78,5 +78,25 @@
   {
     "query": "the failing test tests/cart.test.js started failing after yesterday's merge, find the cause and fix it",
     "should_trigger": false
+  },
+  {
+    "query": "pick up the database migration where you left off. the checkpoint has the remaining tasks and the blockers",
+    "should_trigger": false
+  },
+  {
+    "query": "we have a big API v2 migration that will take several sessions. set up checkpoints in the project and start the first task",
+    "should_trigger": false
+  },
+  {
+    "query": "save progress and write a clean handoff note before we reset context so the next session can continue",
+    "should_trigger": false
+  },
+  {
+    "query": "resume the market research report from yesterday, check which sections are already verified and finish the next one",
+    "should_trigger": false
+  },
+  {
+    "query": "the retry queue fix is half done, notes are in docs/task-memory.md. find the root cause, finish the fix and run the tests",
+    "should_trigger": false
   }
 ]

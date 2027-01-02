@@ -12,27 +12,24 @@
       "description": "Plan, change, test and review code. See which checks passed.",
       "source": "./",
       "strict": false,
-      "skills": [
-        "./skills/loop-engineering"
-      ]
+      "skills": ["./skills/loop-engineering"],
+      "agents": ["./skills/loop-engineering/agents/loop-engineering.md"]
     },
     {
       "name": "persistent-agent",
       "description": "Save progress in your project. Resume work and verify one task at a time.",
       "source": "./",
       "strict": false,
-      "skills": [
-        "./skills/persistent-agent"
-      ]
+      "skills": ["./skills/persistent-agent"],
+      "agents": ["./skills/persistent-agent/agents/persistent-agent.md"]
     },
     {
       "name": "spec-relay",
       "description": "Build an app from a specification across sessions. Test each feature as a user would.",
       "source": "./",
       "strict": false,
-      "skills": [
-        "./skills/spec-relay"
-      ]
+      "skills": ["./skills/spec-relay"],
+      "agents": ["./skills/spec-relay/agents/spec-relay.md"]
     }
   ]
 }

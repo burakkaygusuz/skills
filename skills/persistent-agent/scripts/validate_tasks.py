@@ -7,6 +7,7 @@ import argparse
 import json
 import sys
 import tempfile
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Final, Literal, NoReturn, TypedDict, cast, get_args
 
@@ -66,43 +67,6 @@ def _validate_str_list(
         else:
             valid_items.append(item)
     return valid_items
-
-
-def _find_cycle(graph: dict[str, list[str]]) -> list[str] | None:
-    # Iterative 3-color DFS: 0 = unvisited, 1 = visiting, 2 = done.
-    state: dict[str, int] = {}
-    for start in graph:
-        if state.get(start, 0) != 0:
-            continue
-
-        state[start] = 1
-        path: list[str] = [start]
-        path_index: dict[str, int] = {start: 0}
-        stack: list[tuple[str, int]] = [(start, 0)]
-
-        while stack:
-            node, next_idx = stack[-1]
-            neighbors = graph.get(node, [])
-            if next_idx >= len(neighbors):
-                stack.pop()
-                path.pop()
-                path_index.pop(node)
-                state[node] = 2
-                continue
-
-            stack[-1] = (node, next_idx + 1)
-            neighbor = neighbors[next_idx]
-            neighbor_state = state.get(neighbor, 0)
-            if neighbor_state == 1:
-                cycle_start = path_index[neighbor]
-                return [*path[cycle_start:], neighbor]
-            if neighbor_state == 0 and neighbor in graph:
-                state[neighbor] = 1
-                path_index[neighbor] = len(path)
-                path.append(neighbor)
-                stack.append((neighbor, 0))
-
-    return None
 
 
 def _validate_task(
@@ -196,7 +160,10 @@ def _validate_task(
     elif (
         status in {"in_progress", "pending"} and blocker_present and blocker is not None
     ):
-        errors.append(f"{prefix} has status '{status}' and must have blocker: null")
+        errors.append(
+            f"{prefix} has status '{status}' and must have blocker: null."
+            " If something prevents the work, set the status to 'blocked'"
+        )
 
     return task_id, deps, status
 
@@ -279,9 +246,10 @@ def validate_tasks_data(data: object) -> list[str]:
                     f"has status '{statuses[dep_id]}', not 'passed'"
                 )
 
-    cycle = _find_cycle(graph)
-    if cycle is not None:
-        errors.append(f"Dependency graph contains a cycle: {' -> '.join(cycle)}")
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        errors.append(f"Dependency graph contains a cycle: {' -> '.join(exc.args[1])}")
 
     return errors
 

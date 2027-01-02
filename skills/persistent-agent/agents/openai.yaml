@@ -1,12 +1,4 @@
 interface:
-  display_name: Persistent Agent
-  short_description: Save progress and resume work across sessions
-  default_prompt: Use $persistent-agent to resume this project, finish and check the next
-    task, then continue with other tasks that are ready.
-policy:
-  products:
-    - chatgpt
-    - codex
-    - api
-    - atlas
-  allow_implicit_invocation: true
+  display_name: 'Persistent Agent'
+  short_description: 'Save progress and resume work across sessions'
+  default_prompt: 'Use $persistent-agent to resume this project, finish and check the next task, then continue with other tasks that are ready.'

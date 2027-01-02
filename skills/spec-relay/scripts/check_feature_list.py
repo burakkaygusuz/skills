@@ -1,6 +1,6 @@
 """Check that a feature list changed only in its passes fields.
 
-Usage: check-feature-list.py [--list PATH] [--base REV | --base-file PATH | (--init | --validate [--previous-file PATH]) [--save]]
+Usage: check_feature_list.py [--list PATH] [--base REV | --base-file PATH | (--init | --validate [--previous-file PATH]) [--save]]
 Exit 0: ok. Exit 1: rule violation. A schema-invalid list under test is a rule violation.
 Exit 2: usage or input error. An unreadable or schema-invalid baseline is an input error.
 Default: --base HEAD.
@@ -9,9 +9,9 @@ Default: --base HEAD.
 It creates no commit and leaves the index and branches unchanged.
 
 Examples:
-  check-feature-list.py --init --save
-  check-feature-list.py --base ID
-  check-feature-list.py --base-file feature_list.before.json
+  check_feature_list.py --init --save
+  check_feature_list.py --base ID
+  check_feature_list.py --base-file feature_list.before.json
 """
 
 from __future__ import annotations

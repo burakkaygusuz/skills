@@ -8,7 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.ablate_context import Event, Run
+from scripts.graders import Event, Run
 from tests import run_command
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
