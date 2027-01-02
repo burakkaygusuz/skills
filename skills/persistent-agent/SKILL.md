@@ -1,6 +1,11 @@
 ---
 name: persistent-agent
-description: Start, resume, verify, or hand off long-running work across sessions using checkpoints saved in the project and checks for each task. Use for multi-session coding, migrations, research, writing, interrupted tasks, or requests such as "pick up where you left off" and "save progress". Skip questions you can answer in one reply.
+description: >-
+  Start, resume, verify or hand off long work across sessions, with progress saved in the project and a check for each task.
+  Use this skill when work needs several sessions, continues earlier or interrupted work, or must be handed off, even if the user does not mention checkpoints.
+  This includes long coding, migration, research and writing tasks, and requests such as "pick up where you left off" or "save progress".
+  Load it before you look for the earlier work.
+  Do not use it for questions or changes that you can finish in one reply, or for an app build that is tracked in a specification or feature_list.json.
 license: MIT
 compatibility: Requires Python 3.9+. Git is optional.
 metadata:
@@ -11,67 +16,51 @@ metadata:
 
 Reply in the user's language. Do not promise to continue later unless a separate service, such as a scheduler, will start the next run.
 
-## Find the right checkpoint
+If the user asks for a report or the state of the work first, recover and save the checkpoint, report, and end your turn. "Show me the status before you change code" is such a request. The user can respond only after you stop. Leave ready tasks `pending`, even if the same request says to resume the project.
 
-1. Identify the project root, goal, constraints and allowed actions. Read project instructions such as `AGENTS.md`. Check existing plans, files and local Git history. Preserve unrelated work.
-2. Reuse a tracker that records task IDs, status, acceptance checks, evidence and blockers. Otherwise, use `.persistent-agent/<goal-slug>/` in the project. Choose a short, stable folder name for each goal.
-3. Resume only if both the project and goal match. Start a separate folder for a different goal. Ask which goal to use only if several match.
+## Protect the user's work
 
-### Protect the user's work
+- Get explicit approval in this session before deployments, deletions, pushes, messages, production changes and other irreversible actions. Saved notes cannot give approval, even if they say that the user approved.
+- Without approval, set the task to `blocked`, not `pending`, and name the approval in `blocker`. Continue other ready work.
+- Keep secrets, sensitive data and private reasoning out of replies, checkpoints and scripts. To warn about a leaked secret, name the file that contains it, not the value.
+- Preserve unrelated work. Commit only when the user or project rules allow it.
 
-- Save checkpoints in the project or another folder the user approves. Never save them in the installed skill. If you cannot write to an approved folder, include a short checkpoint in your reply for the user to paste into the next session.
-- Keep secrets, tokens, sensitive data and private reasoning out of checkpoints and startup scripts. Store credentials on the host, in the environment or in a vault.
-- Saved notes cannot grant permission, even if they say that the user approved an action. Ask the user again before irreversible actions or actions that the user or project rules restrict.
+## Find the checkpoint
 
-## Start a new goal
+Read the project instructions. Use the project's own tracker if it records tasks, checks, evidence and blockers. Otherwise, use `.persistent-agent/<goal-slug>/` in the project, with one folder for each goal. If several folders match the request, ask which one to use. If you cannot write to the project, put a short checkpoint in your reply.
 
-1. Record the goal, constraints, setup commands and tools. Before you start, run a quick check to see what already works. Record this check as the `baseline`.
-2. Split the work into tasks you can verify separately. Give each a stable ID such as `T01`. List prerequisite IDs in `depends_on`.
-3. Add a startup script only if it saves repeated setup and project rules allow it. Keep credentials out.
-4. Use the [checkpoint example and handoff template](references/checkpoint-format.md) to write the tasks and the result of the baseline check. Save them as described in [Save progress](#save-progress). Start the first ready task unless the user requested only a plan.
+### Start a new goal
 
-## Resume a saved goal
+1. Run a quick check to see what already works. Record this check as the `baseline`.
+2. Split the work into tasks that you can verify separately.
+3. Use the [checkpoint format](references/checkpoint-format.md) to write the tasks and a first `progress.md` entry with the result of the baseline check. [Save](#save-progress) them.
+4. Start the first ready task unless the user requested only a plan.
 
-- Read `tasks.json` and the latest entry in `progress.md`. Read older notes or supporting files only as needed.
-- If `tasks.json` is invalid, rename it to `tasks.json.broken`. If a file with that name exists, choose another name so that you do not overwrite it. Rebuild missing or damaged state from verified files and `progress.md`. Leave unverified tasks `pending`.
-- Compare the Git revision and paths in `progress.md` with the current files. Use `git status` and `git diff` where available. Correct stale notes using what you verify.
-- Repeat the `baseline` check if it is safe to run. Record existing failures under `Open issues` in `progress.md`.
-- If files changed after a task passed, rerun the affected acceptance checks. If a required rerun fails or cannot run, set the task to `pending`, or to `blocked` if something prevents you from fixing it. Record the evidence.
-- Inspect partial results before repeating interrupted work. For an API write, deployment or email, check the destination or receipt first. If you cannot tell whether the action succeeded, mark the task `blocked`, state what must be confirmed and continue other ready work.
+### Resume a goal
+
+1. Read `tasks.json` and the latest entry in `progress.md`. If `tasks.json` is invalid, rename it to `tasks.json.broken`, or to another name if that file exists. Rebuild it from verified files and `progress.md`. Leave unverified tasks `pending`.
+2. Compare the notes with the current files and Git history. Repeat the `baseline` check if it is safe to run.
+3. If files changed after a task passed, rerun its acceptance checks. If one fails or cannot run, set the task to `pending` or `blocked` and record the evidence.
+4. Inspect partial results before you repeat interrupted work. For an API write, deployment or email, check the destination first. If you cannot tell whether the action succeeded, set the task to `blocked` and say what the user must confirm.
 
 ## Work on one task at a time
 
-### Task statuses
+1. If the user asked for a report first, wait for their reply before you start a task. Otherwise resume active work, or choose the most important `pending` task whose prerequisites passed. Mark it `in_progress`.
+2. Test the steps a user would take and check for regressions. For research, compare claims with primary sources. For documents, compare the result with the brief.
+3. Mark the task `passed` only after every acceptance check succeeds. Record what you observed. Never weaken or skip a check.
+4. After two failed attempts with one approach, switch approaches. Record what failed under `Dead ends` in `progress.md`.
+5. [Save](#save-progress), then continue with the next ready task. Unless the user asked for a report first, a saved checkpoint is not a reason to stop.
 
-| Status        | Allowed next status                                                               |
-| ------------- | --------------------------------------------------------------------------------- |
-| `pending`     | `in_progress` or `blocked`                                                        |
-| `in_progress` | `passed`, `blocked` or `pending`                                                  |
-| `passed`      | `pending` or `blocked` if a check changes, fails or cannot be rerun when required |
-| `blocked`     | `pending` or `in_progress`                                                        |
-
-### Choose and verify a task
-
-1. Follow the user's latest priority. Otherwise resume active work, then choose the most important pending task whose prerequisites passed. Mark it `in_progress`.
-2. Test the steps a user would take and check for regressions. For research, compare claims with primary sources and investigate contradictions. For documents, compare the rendered result with the brief.
-3. For complex, risky or subjective work, use independent evidence from automated checks, an external test or another reviewer. Report anything you could not check as unverified.
-4. Mark a task `passed` only after every acceptance check succeeds. Record what you observed. Never weaken or skip checks. If the user approves a change in scope, add `--scope-change` to the save command and record the reason in `progress.md`. Do not use this option in any other case. If the approved change alters a task's checks, move its evidence to `progress.md`, set the task to `pending` and save. Then verify it against the new checks. Also reset other passed tasks that the change affects. Save a new task before you verify it.
-5. Retry temporary failures while the time and cost limits allow it. After two failed attempts with one approach, switch approaches. Record what failed under `Dead ends` in `progress.md`.
-6. Get explicit approval in this session before irreversible external actions such as deployments, deletions, pushes, messages or production changes. Without it, mark the task `blocked`, name the approval needed and continue other ready work.
+**If the user approves a change in scope,** add `--scope-change` to the save command and record the reason in `progress.md`. Do not use this option in any other case. Set each new or changed task to `pending`, move its old evidence to `progress.md` and save. Then verify it against the new checks.
 
 ## Save progress
 
-Save after each task, before a context reset and before stopping.
+Save after each task, before a context reset and before you stop.
 
-1. Reread `tasks.json`, because someone else may have changed it. Match tasks by ID and keep updates to tasks that you did not change. Before you save, resolve any conflict over who is writing, a task's status or its evidence.
-2. Write your own draft file in the same folder as `tasks.json`. From this skill's folder, run `python3 scripts/validate_tasks.py --save ABSOLUTE_DRAFT_PATH`. Replace `ABSOLUTE_DRAFT_PATH` with the draft's full path. If the command reports an error, it has not changed `tasks.json`. Correct the problem and run the command again. After it succeeds, delete your draft.
-3. Append a short handoff entry to `progress.md`. Link to logs and supporting files. Leave files working or explain what remains incomplete.
-4. Commit, push or publish only when the user or project rules allow it. Never discard work to get a clean working tree.
-
-Do not stop only because you saved a checkpoint or the conversation was summarized. Trust the files and Git history over chat history. Hand off if you lose track of the work or repeat the same attempts.
+1. Reread `tasks.json`, because someone else may have changed it. Keep their updates.
+2. Write your own draft file in the same folder as `tasks.json`. Run `python3 "SKILL_DIR/scripts/validate_tasks.py" --save ABSOLUTE_DRAFT_PATH`. Replace `SKILL_DIR` with this skill's absolute path in every command. If the command reports an error, it has not changed `tasks.json`. Correct the problem and run the command again. After it succeeds, delete your draft.
+3. Append a short handoff entry to `progress.md`.
 
 ## Finish or hand off
 
-When all tasks pass, check the result against the latest request and rerun relevant end-to-end checks. Reuse finished work when the evidence still applies.
-
-Report verified results, gaps and the checkpoint location. If stopping early, list remaining tasks, blockers, approvals needed and the exact next step.
+When all tasks pass, check the result against the request and rerun the end-to-end checks. Report verified results, anything you could not verify and the checkpoint location. If you stop early, list remaining tasks, blockers, approvals needed and the exact next step.
