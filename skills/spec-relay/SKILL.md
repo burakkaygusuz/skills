@@ -9,7 +9,7 @@ description: >-
 license: MIT
 compatibility: Requires Python 3.9+ and a POSIX system with sh, such as macOS or Linux. Git and lsof are optional.
 metadata:
-  version: '1.5.2' # x-release-please-version
+  version: '1.6.0' # x-release-please-version
 ---
 
 # Spec Relay

@@ -9,7 +9,7 @@ description: >-
 license: MIT
 compatibility: Requires a code repository and a shell.
 metadata:
-  version: '1.5.2' # x-release-please-version
+  version: '1.6.0' # x-release-please-version
 ---
 
 # Loop Engineering
