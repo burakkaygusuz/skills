@@ -21,7 +21,7 @@ from unittest.mock import Mock, call, patch
 from tests import load_script, run_script
 
 HELPER = (
-    Path(__file__).resolve().parents[1] / "skills/spec-relay/scripts/with-server.py"
+    Path(__file__).resolve().parents[1] / "skills/spec-relay/scripts/with_server.py"
 )
 SAMPLES = Path(__file__).resolve().parent / "samples"
 PYTHON = f'"{sys.executable}" -I'
