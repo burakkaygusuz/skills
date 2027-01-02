@@ -1,16 +1,16 @@
 # Skills
 
-Choose a skill for the work you want the agent to do. Each follows the [Agent Skills format](https://agentskills.io/specification).
+Three skills for coding agents. Choose the one that fits the work. Each follows the [Agent Skills format](https://agentskills.io/specification) and works on its own.
 
-| Skill | What you can do |
+| Skill | When to use it |
 |---|---|
-| [loop-engineering](skills/loop-engineering/README.md) | Plan, change, test and review code. See which checks passed. |
-| [persistent-agent](skills/persistent-agent/README.md) | Save progress in your project. Resume work and verify one task at a time. |
-| [spec-relay](skills/spec-relay/README.md) | Build an app from a specification across sessions. Test each feature as a user would. |
+| [loop-engineering](skills/loop-engineering/README.md) | You want one code change, plan, review or check, with evidence that it works. |
+| [persistent-agent](skills/persistent-agent/README.md) | The work is long, such as a migration or a report, and must continue in later sessions. |
+| [spec-relay](skills/spec-relay/README.md) | You want to build an app from a specification, one tested feature at a time. |
 
 ## Install
 
-Each skill works on its own. For Claude Code or Codex, run the first command once. Then run only the lines for the skills you want.
+For Claude Code or Codex, run the first command once. Then run only the lines for the skills you want.
 
 ### Claude Code
 
@@ -20,6 +20,16 @@ Each skill works on its own. For Claude Code or Codex, run the first command onc
 /plugin install persistent-agent@burakkaygusuz-skills
 /plugin install spec-relay@burakkaygusuz-skills
 ```
+
+Each plugin also installs an agent with the same name. It follows the skill in its own context and reports back, which keeps long work out of your main conversation. To use it, mention it in your request:
+
+```text
+@agent-loop-engineering:loop-engineering fix the failing pricing tests
+```
+
+The agent cannot ask you questions while it works. If it needs approval, it skips that step and returns the question in its report.
+
+If you copy a skill folder instead of installing the plugin, also copy its `agents/<skill>.md` to `.claude/agents/`.
 
 ### Codex
 
@@ -50,19 +60,40 @@ Each [release](https://github.com/burakkaygusuz/skills/releases) has one ZIP fil
 2. To verify its origin, run `gh attestation verify <file> --repo burakkaygusuz/skills`.
 3. In the Claude app, upload the ZIP file in Customize > Skills. For the API, send the skill folder to the Skills API.
 
-## Evaluation
+## Contribute
 
-### Check the repository
+### Check your change
 
-Use Python 3, [uv](https://docs.astral.sh/uv/), Node.js 22.18+ on the 22.x line or 24.2+, ShellCheck and actionlint. If you change the skill layout or marketplace, the command also checks installation with Claude Code, Codex and the skills CLI.
+You need Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22.18+ on the 22.x line or 24.2+, ShellCheck and actionlint.
 
 ```bash
-python3 scripts/check.py
+python3 scripts/check.py            # lint, tests and skill rules
+python3 scripts/check.py test       # one group: lint, test, skills or install
 ```
 
-The command reuses passing results until a file, tool or Git revision changes. Add `--fresh` to repeat every check.
+Run `install` if you change the plugin layout. It needs Claude Code and Codex.
 
-### Name a pull request
+### Test how an agent behaves
+
+This command gives a real agent a prompt and a sample project, then grades its work. Sign in to Claude Code first. Each run costs about one cent with the default model.
+
+```bash
+python3 scripts/evaluate.py spec-relay:3        # one case
+python3 scripts/evaluate.py spec-relay          # every case of one skill
+python3 scripts/evaluate.py --runs 4            # every case of every skill, 4 times
+```
+
+The command names each failed check, counts the runs that passed and saves the full logs to `evaluation.jsonl`. The cases are in `skills/<skill>/evals/evals.json`, and the graders are in `scripts/graders.py`.
+
+To compare versions of a skill, put each version in its own folder and name it with `--arm`:
+
+```bash
+python3 scripts/evaluate.py --runs 4 --arm none --arm current=skills --arm new=/tmp/skills spec-relay:3
+```
+
+See our [results and what we learned](docs/evaluation.md).
+
+### Name your pull request
 
 Write the title as `type(scope): description`. If you change a skill, the type sets the next version:
 
@@ -71,26 +102,6 @@ Write the title as `type(scope): description`. If you change a skill, the type s
 - any type with `!`, as in `feat(spec-relay)!: description`: major
 
 Other types, and changes outside `skills/` or in `evals/`, do not start a release.
-
-### Test agent behavior
-
-A live evaluation gives a real agent a prompt and a sample project, then checks the result. It uses model capacity and may cost money.
-
-Sign in to Claude Code or Codex first. Then run the command for your agent:
-
-```bash
-python3 scripts/ablate_context.py --out results.jsonl --runs 1 --arm current=skills spec-relay:3
-python3 scripts/ablate_context.py --agent codex --model gpt-6.2-sol \
-  --out results.jsonl --runs 1 --arm current=skills loop-engineering:3 spec-relay:9
-```
-
-- `spec-relay:3` means case 3 in `skills/spec-relay/evals/evals.json`. If you name no case, the script runs every case.
-- `--arm current=skills` tests the skills in the `skills` folder and labels the results `current`. To compare versions of a skill, add one `--arm` for each version. See the [results and limits](docs/context-ablation.md) of our comparison.
-- `--runs` sets how many times each case runs. `--model` selects a model.
-- Each case runs in a temporary workspace. Codex can run only six of the cases, because its commands have limited file access and no network access.
-- The script checks the final files, commands and reply. It saves the results, replies and parts of the action log to the `--out` file.
-
-See how to evaluate [Loop Engineering](skills/loop-engineering/README.md#evaluation), [Persistent Agent](skills/persistent-agent/README.md#evals) and [Spec Relay](skills/spec-relay/README.md#evals).
 
 ## License
 
