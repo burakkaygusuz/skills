@@ -82,5 +82,25 @@
   {
     "query": "what are good etiquette rules for leaving comments on a teammate's pull request? i'm a new tech lead and want to give the team a short guideline doc, just the principles",
     "should_trigger": false
+  },
+  {
+    "query": "the auth cleanup will take us a few days. set up checkpoints in the repo with a task list and acceptance checks, then start on the first task",
+    "should_trigger": false
+  },
+  {
+    "query": "context is almost full. save our progress and write a handoff note with the dead ends and the exact next step for tomorrow",
+    "should_trigger": false
+  },
+  {
+    "query": "resume from the saved checkpoint, check which tasks in tasks.json still hold, and carry on with the next one",
+    "should_trigger": false
+  },
+  {
+    "query": "here's the spec for our booking site, docs/spec.md. break it into a checklist of features we can test and get the repo ready to build it over many sessions",
+    "should_trigger": false
+  },
+  {
+    "query": "next feature please, check progress.md and feature_list.json for what's left",
+    "should_trigger": false
   }
 ]

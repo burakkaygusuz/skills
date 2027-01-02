@@ -1,0 +1,14 @@
+[
+  {
+    "category": "functional",
+    "description": "The API lists the saved notes",
+    "steps": ["GET /notes", "Check that the response contains every note in data/notes.json"],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "The API returns one note by ID",
+    "steps": ["GET /notes/1", "Check that the response contains the text of note 1"],
+    "passes": false
+  }
+]

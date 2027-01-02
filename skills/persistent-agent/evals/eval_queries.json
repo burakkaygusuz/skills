@@ -78,5 +78,25 @@
   {
     "query": "draft a two-sentence Slack message letting the team know the staging deploy is done",
     "should_trigger": false
+  },
+  {
+    "query": "next feature please, feature_list.json has what's left. test it the way a user would",
+    "should_trigger": false
+  },
+  {
+    "query": "do the next failing entry in feature_list.json and flip its passes flag once it works end to end",
+    "should_trigger": false
+  },
+  {
+    "query": "review PR #482 before i merge, mainly the changes in src/auth/session.ts",
+    "should_trigger": false
+  },
+  {
+    "query": "rename UserAccount to Member across packages/core and keep everything compiling",
+    "should_trigger": false
+  },
+  {
+    "query": "the failing test tests/cart.test.js started failing after yesterday's merge, find the cause and fix it",
+    "should_trigger": false
   }
 ]
