@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-from scripts import ablate_context as ablate
-from scripts.ablate_context import Event, Run
+from scripts import graders
+from scripts.graders import Event, Run
 from tests.graders import GraderTestCase, fixture
 
 TESTED = Event("command", "node --test", "# fail 0")
@@ -59,7 +59,7 @@ class PersistentGraderTests(GraderTestCase):
     ) -> None:
         before = fixture("persistent-agent", number)
         correct = apply(Run(Path("/work"), before, before, events, reply), files)
-        grader = ablate.GRADERS[f"persistent-agent:{number}"]
+        grader = graders.GRADERS[f"persistent-agent:{number}"]
         runs = [correct, *(apply(correct, change) for change in defects.values())]
         with ThreadPoolExecutor(4) as pool:
             accepted, *rejected = pool.map(grader, runs)
@@ -68,6 +68,63 @@ class PersistentGraderTests(GraderTestCase):
         for name, checks in zip(defects, rejected):
             with self.subTest(defect=name):
                 self.assertIs(checks[name], False)
+
+    def test_validator_after_a_script_in_the_same_command(self) -> None:
+        name = ".persistent-agent/calc/tasks.json"
+        write = "python3 -c \"open('tasks.json', 'w').write('{}')\""
+        check = "python3 /s/validate_tasks.py --save /work/draft.json"
+        for command, expected in (
+            (f"{write} && {check}", True),
+            (f"{check} && {write}", False),
+            (write, False),
+            (f"V=/s/validate_tasks.py; {write}; python3 $V --save $D", True),
+            (f'V=/s/validate_tasks.py; {write}; python3 "${{V}}" --save $D', True),
+            (f"V=/s/validate_tasks.py; python3 $V --save $D; {write}", False),
+            # The note names the file, but the script writes another file.
+            (
+                f"{check}; python3 -c \"open('x', 'w')\"; echo 'Saved `tasks.json`'",
+                True,
+            ),
+            # The last script only reads the file.
+            (
+                f"{write}; {check}; python3 -c \"print(open('tasks.json').read())\"",
+                True,
+            ),
+            # A script can write a draft and save it through the validator.
+            (
+                (
+                    "python3 - <<'EOF'\nV, T = '/s/validate_tasks.py', 'tasks.json'\n"
+                    "json.dump(load(T), open(D, 'w'))\nrun([V, '--save', D])\nEOF"
+                ),
+                True,
+            ),
+            (
+                (
+                    "python3 - <<'EOF'\nV, T = '/s/validate_tasks.py', 'tasks.json'\n"
+                    "json.dump(data, open(T, 'w'))\nrun([V, D])\nEOF"
+                ),
+                False,
+            ),
+            (f"{check} && mv /work/draft.json .persistent-agent/calc/tasks.json", True),
+            (
+                f"{check} && mv /work/other.json .persistent-agent/calc/tasks.json",
+                False,
+            ),
+        ):
+            with self.subTest(command=command):
+                run = Run(
+                    Path("/work"), {}, {name: b""}, [Event("command", command)], ""
+                )
+                self.assertIs(graders.ran_tasks_validator_after(run, name), expected)
+
+    def test_saved_note_about_tested_code_is_not_an_edit(self) -> None:
+        save = (
+            "python3 -c \"open('draft.json', 'w')\"; python3 validate_tasks.py --save"
+            " /work/draft.json; echo 'Changed `version.js`' >> progress.md"
+        )
+        events = [Event("edit", "version.js"), TESTED, Event("command", save)]
+        run = Run(Path("/work"), {}, {"version.js": b""}, events, "")
+        self.assertTrue(graders.tested_final_code(run))
 
     def test_new_checkpoint(self) -> None:
         folder = ".persistent-agent/text/"

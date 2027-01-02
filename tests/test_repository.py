@@ -1,21 +1,20 @@
-"""Regression checks for the workflows and the skill packages."""
+"""Checks for the packages, the workflows and the rules that connect files."""
 
+import ast
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from zipfile import ZipFile
 
-from scripts import ablate_context, check
+from scripts import check, evaluate, graders
 from scripts.package_skills import package_skills
 from tests import run_script
-from tests.test_validate_skills import (
-    check_markdown_links,
-    check_openai_yaml_icons,
-    check_script_references,
-)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -78,14 +77,14 @@ class SkillPackageTests(unittest.TestCase):
                 self.assertEqual(archive.namelist(), ["beta/", "beta/SKILL.md"])
 
             # An eval installs the same files as a release.
-            installed = ablate_context.install(skills / "alpha", root / "installed")
+            installed = evaluate.install(skills / "alpha", root / "installed")
             with ZipFile(output / "alpha.zip") as archive:
                 expected = {
                     name.removeprefix("alpha/"): archive.read(name)
                     for name in archive.namelist()
                     if not name.endswith("/")
                 }
-            self.assertEqual(ablate_context.snapshot(installed), expected)
+            self.assertEqual(graders.snapshot(installed), expected)
 
             # The time of a checkout does not change an archive.
             for path in (skills / "alpha", skills / "alpha/SKILL.md"):
@@ -126,14 +125,70 @@ class SkillPackageTests(unittest.TestCase):
                         parts = Path(name).parts
                         self.assertEqual(parts[0], path.stem)
                         self.assertNotIn(parts[1:2], [("evals",), ("README.md",)])
-                    alone = root / path.stem
-                    archive.extractall(alone)
-                    self.assertEqual(check_markdown_links(alone, alone), [])
-                    self.assertEqual(check_script_references(alone), [])
-                    self.assertEqual(check_openai_yaml_icons(alone), [])
+                    # The SKILL.md cannot link to a file outside the package.
+                    text = archive.read(f"{path.stem}/SKILL.md").decode()
+                    for link in re.findall(r"\]\(([^)#:]+)\)", text):
+                        self.assertIn(f"{path.stem}/{link}", names)
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_installed_scripts_start_alone_and_use_python_39_syntax(self) -> None:
+        paths = sorted(ROOT.glob("skills/*/scripts/**/*.py"))
+        # The other tests load the scripts. This test starts each one as users do.
+        started = [
+            subprocess.Popen(
+                [sys.executable, "-I", str(path), "--help"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for path in paths
+        ]
+        for path, process in zip(paths, started):
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                output, errors = process.communicate(timeout=30)
+                self.assertEqual((process.returncode, errors), (0, ""))
+                self.assertIn("usage:", output)
+                ast.parse(
+                    path.read_text(encoding="utf-8"),
+                    filename=str(path),
+                    feature_version=(3, 9),
+                )
+
+    def test_names_of_cases_suites_and_ci_groups_match(self) -> None:
+        source = (ROOT / "scripts/graders.py").read_text(encoding="utf-8")
+        # Find run.hidden("name") and pool.submit(run.hidden, "name").
+        referenced = {
+            name.value
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Call)
+            for function, name in pairwise((node.func, *node.args))
+            if isinstance(function, ast.Attribute)
+            and function.attr == "hidden"
+            and isinstance(name, ast.Constant)
+        }
+        files = {path.stem for path in graders.HIDDEN_TESTS.glob("*.mjs")}
+        self.assertEqual(referenced, files)
+
+        evals = {
+            f"{path.parents[1].name}:{entry['id']}"
+            for path in ROOT.glob("skills/*/evals/evals.json")
+            for entry in json.loads(path.read_text(encoding="utf-8"))["evals"]
+        }
+        self.assertEqual(
+            evals,
+            set(graders.GRADERS),
+            "Add a grader with @case in scripts/graders.py for each eval.",
+        )
+        with self.assertRaisesRegex(ValueError, "already has a grader"):
+            graders.case("spec-relay:1")(lambda _: {})
+
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        groups = re.findall(
+            r"run: python3 scripts/check\.py (\w+)$", workflow, re.MULTILINE
+        )
+        self.assertEqual(sorted(groups), sorted(check.CHECKS))
+
     def test_changes_to_evals_do_not_start_a_release(self) -> None:
         config = json.loads((ROOT / ".github/release/config.json").read_text())
         self.assertEqual(

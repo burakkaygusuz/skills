@@ -9,14 +9,13 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from scripts.eval_inputs import load_scenario
 from tests import run_script
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 SUITES = sorted(path for path in SKILLS.glob("*/evals") if path.is_dir())
 # Each run has one test file, so it needs no process of its own.
 NODE_TEST = ("node", "--test", "--test-isolation=none")
-CHECKER = SKILLS / "spec-relay" / "scripts" / "check-feature-list.py"
+CHECKER = SKILLS / "spec-relay" / "scripts" / "check_feature_list.py"
 
 
 def run(cwd: Path, *command: str) -> subprocess.CompletedProcess[str]:
@@ -38,14 +37,20 @@ class EvalDataTests(unittest.TestCase):
                 data = json.loads((suite / "evals.json").read_text(encoding="utf-8"))
                 self.assertIsInstance(data["evals"], list)
                 self.assertTrue(data["evals"])
+                self.assertEqual(data["skill_name"], suite.parent.name)
+                ids = [case["id"] for case in data["evals"]]
+                self.assertEqual(len(ids), len(set(ids)))
                 for case in data["evals"]:
                     with self.subTest(eval_id=case["id"]):
                         identifier = case["id"]
                         self.assertIs(type(identifier), int)
                         self.assertGreater(identifier, 0)
-                        scenario = load_scenario(suite.parent, identifier)
-                        self.assertEqual(scenario.prompt, case["prompt"])
-                        self.assertEqual(len(scenario.files), len(case["files"]))
+                        self.assertTrue(case["prompt"].strip())
+                        targets = [Path(*Path(f).parts[3:]) for f in case["files"]]
+                        self.assertEqual(len(targets), len(set(targets)))
+                        for file in case["files"]:
+                            self.assertRegex(file, r"^evals/files/[\w-]+/.")
+                            self.assertTrue((suite.parent / file).is_file(), file)
                         self.assertIsInstance(case["expected_output"], str)
                         self.assertTrue(case["expected_output"].strip())
                         self.assertTrue(case["assertions"])
