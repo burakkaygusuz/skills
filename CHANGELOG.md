@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/burakkaygusuz/skills/compare/v1.5.2...v1.6.0) (2027-01-02)
+
+
+### Features
+
+* **skills:** simplify the skills and add Claude Code agents ([#25](https://github.com/burakkaygusuz/skills/issues/25)) ([28a2bd3](https://github.com/burakkaygusuz/skills/commit/28a2bd3c090cb86364bfd0634ddf7e0c161c0349))
+
 ## [1.5.2](https://github.com/burakkaygusuz/skills/compare/v1.5.1...v1.5.2) (2027-01-01)
 
 

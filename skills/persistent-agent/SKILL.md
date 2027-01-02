@@ -9,7 +9,7 @@ description: >-
 license: MIT
 compatibility: Requires Python 3.9+. Git is optional.
 metadata:
-  version: '1.5.2' # x-release-please-version
+  version: '1.6.0' # x-release-please-version
 ---
 
 # Persistent Agent
